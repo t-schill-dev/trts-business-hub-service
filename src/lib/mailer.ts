@@ -23,7 +23,8 @@ export interface MailBranding {
   brandName: string;
   ownerName: string;
   ownerTitle: string;
-  replyBusinessDays: number;
+  /** Shown under Who to contact, and where replies to the email go. */
+  contactEmail: string;
 }
 
 /** Resend's API endpoint. A vendor constant, the same in every environment. */
@@ -31,22 +32,23 @@ const RESEND_EMAILS_ENDPOINT = 'https://api.resend.com/emails';
 
 /** Subject, plain text and HTML of the welcome email. Wording: src/emails/welcome.copy.ts. */
 export function welcomeEmail(mail: WelcomeEmail, brand: MailBranding) {
-  const days = brand.replyBusinessDays;
   const values: Values = {
     displayName: mail.displayName.trim(),
     organizationName: mail.organizationName,
-    portalUrl: brand.portalUrl,
     ownerName: brand.ownerName,
-    ownerFirstName: brand.ownerName.split(/\s+/)[0] ?? brand.ownerName,
     ownerTitle: brand.ownerTitle,
-    replyTime: `${days} business ${days === 1 ? 'day' : 'days'}`,
+    contactEmail: brand.contactEmail,
     brandName: brand.brandName,
   };
   const c = WELCOME_COPY;
   const content: EmailContent = {
     greeting: fill(values.displayName ? c.greeting : c.greetingWithoutName, values),
     intro: fill(c.intro, values),
-    sections: c.sections.map((x) => ({ heading: fill(x.heading, values), body: fill(x.body, values) })),
+    sections: c.sections.map((x) => ({
+      heading: fill(x.heading, values),
+      body: fill(x.body, values),
+      ...('email' in x ? { email: fill(x.email, values) } : {}),
+    })),
     button: { label: fill(c.button, values), url: brand.portalUrl },
     footer: fill(c.footer, values),
   };
@@ -69,7 +71,7 @@ export class ResendMailer implements Mailer {
         'Content-Type': 'application/json',
         'Idempotency-Key': mail.idempotencyKey,
       },
-      body: JSON.stringify({ from: this.from, to: [mail.to], subject, text, html }),
+      body: JSON.stringify({ from: this.from, to: [mail.to], reply_to: this.brand.contactEmail, subject, text, html }),
     });
     // Status only; never the address or the key.
     if (!res.ok) throw new Error(`welcome email failed: ${res.status}`);

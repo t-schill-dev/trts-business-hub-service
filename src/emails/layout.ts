@@ -15,13 +15,21 @@ export const EMAIL_THEME = {
 export interface EmailContent {
   greeting: string;
   intro: string;
-  sections: readonly { heading: string; body: string }[];
+  /** `email`, when set, is shown as a mailto link wherever it appears in the body. */
+  sections: readonly { heading: string; body: string; email?: string }[];
   button: { label: string; url: string };
   footer: string;
 }
 
 const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
+
+/** Escaped body text, with the section's email address (if any) as a mailto link. */
+function bodyHtml(s: EmailContent['sections'][number]): string {
+  if (!s.email) return escapeHtml(s.body);
+  const link = `<a href="mailto:${escapeHtml(s.email)}" style="color:${EMAIL_THEME.text}">${escapeHtml(s.email)}</a>`;
+  return s.body.split(s.email).map(escapeHtml).join(link);
+}
 
 export function renderText(c: EmailContent): string {
   return [
@@ -30,6 +38,8 @@ export function renderText(c: EmailContent): string {
     c.intro,
     '',
     ...c.sections.flatMap((s) => [s.heading, s.body, '']),
+    `${c.button.label}: ${c.button.url}`,
+    '',
     c.footer,
   ].join('\n');
 }
@@ -41,7 +51,7 @@ export function renderHtml(c: EmailContent): string {
   const sections = c.sections
     .map(
       (s) =>
-        `<h2 style="font-size:16px;margin:0 0 4px">${e(s.heading)}</h2><p style="margin:0 0 20px">${e(s.body)}</p>`,
+        `<h2 style="font-size:16px;margin:0 0 4px">${e(s.heading)}</h2><p style="margin:0 0 20px">${bodyHtml(s)}</p>`,
     )
     .join('\n');
   return `<!doctype html><html lang="en"><body style="margin:0;padding:24px;background:${t.page};font-family:${t.font};color:${t.text};line-height:1.5">

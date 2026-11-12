@@ -2,7 +2,7 @@
 //
 // Two sources:
 // - config/site.json: business details, the same in every environment
-//   (brand, contact person, reply time).
+//   (brand, contact person and email).
 // - Worker variables, one block per environment in wrangler.jsonc:
 //     local  wrangler dev on your computer (.dev.vars overrides the top level)
 //     dev    pull request previews ("previews" block)
@@ -14,6 +14,7 @@
 // instead of sending an email with a wrong link.
 
 import type { Bindings } from './env';
+import { EMAIL_PATTERN } from './contract';
 import siteFile from '../config/site.json';
 
 export const ENVIRONMENTS = ['local', 'dev', 'uat', 'prod'] as const;
@@ -24,7 +25,7 @@ export interface SiteInfo {
   brandName: string;
   ownerName: string;
   ownerTitle: string;
-  replyBusinessDays: number;
+  contactEmail: string;
 }
 
 export interface PortalConfig extends SiteInfo {
@@ -66,15 +67,14 @@ export function checkSite(s: unknown): SiteInfo {
   for (const k of ['brandName', 'ownerName', 'ownerTitle'] as const) {
     if (typeof o[k] !== 'string' || !(o[k] as string).trim()) throw new ConfigError(`site.json ${k}`);
   }
-  const days = o.replyBusinessDays;
-  if (typeof days !== 'number' || !Number.isInteger(days) || days < 1 || days > 30) {
-    throw new ConfigError('site.json replyBusinessDays');
+  if (typeof o.contactEmail !== 'string' || !EMAIL_PATTERN.test(o.contactEmail.trim())) {
+    throw new ConfigError('site.json contactEmail');
   }
   return {
     brandName: (o.brandName as string).trim(),
     ownerName: (o.ownerName as string).trim(),
     ownerTitle: (o.ownerTitle as string).trim(),
-    replyBusinessDays: days,
+    contactEmail: o.contactEmail.trim().toLowerCase(),
   };
 }
 
