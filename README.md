@@ -1,2 +1,54 @@
 # trts-client-portal-service
-Backend to client service
+
+API for the TRTS client portal. A Cloudflare Worker (Hono, TypeScript). The Vue app in
+[trts-client-portal-web](https://github.com/t-schill-dev/trts-client-portal-web) talks only to this API.
+The browser never talks to the database.
+
+Plan: "Client Portal Plan (Combined, November 2026)", including the addendum "Architecture decision B".
+
+## What exists (Phase 1 skeleton)
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/health` | Liveness check |
+| `POST /api/auth/request-code` | Email a 6-digit code to an invited, active person. Same neutral answer for everyone. Max 10 requests per person per day. |
+| `POST /api/auth/verify-code` | Check the code, set httpOnly cookies, record the sign-in |
+| `POST /api/auth/sign-out` | Clear cookies |
+| `GET /api/me` | Who am I (role comes from the database). Admins also get `needsSecondStep` until they pass the authenticator step. |
+
+Every protected request checks: valid session, then the person is still **active** in the database
+(removing a person takes effect on the next request). The cookie is httpOnly, SameSite=Strict, and
+slides on a 30-minute idle window.
+
+## Database
+
+`supabase/migrations/` holds the tables in the `portal` schema: organizations (with `people_limit`),
+people, admins, sign_in_log. A trigger enforces the people limit with row locking. `anon` and
+`authenticated` have no access (migration 0002); only this API reads and writes through the service key.
+Row-level security is on for every table (default deny). Per-feature policies come with each feature.
+
+## Run it
+
+```bash
+npm install
+npm run typecheck
+npm test          # API tests plus the migrations, run on a real Postgres (PGlite)
+cp .dev.vars.example .dev.vars   # fill in the UAT Supabase values
+npm run dev
+```
+
+Secrets are never committed. Production and UAT use `wrangler secret put` for
+`SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_KEY`.
+
+## Not built yet (on purpose)
+
+- Admin authenticator (TOTP) enrollment and verification (Proof-first item).
+- Send Email hook so the 10-a-day cap also covers codes requested straight at Supabase (Proof-first item).
+- Server-side idle timeout beyond the sliding cookie (Supabase Pro setting).
+- Direct database connection through Hyperdrive (Phase 0 check). Until then the API reaches the
+  `portal` schema through Supabase's REST interface with the service key.
+- All feature endpoints (clients, steps, files, deliverables, ...).
+
+## Branches
+
+`feature/topic` → PR into `uat` → owner tests → `uat` → `main` only after approval.

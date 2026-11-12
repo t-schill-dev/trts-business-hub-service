@@ -1,0 +1,26 @@
+import { Hono } from 'hono';
+import type { AppEnv } from '../app';
+
+export const meRoutes = new Hono<AppEnv>();
+
+/** Who am I? Roles come from the database, never from the browser. */
+meRoutes.get('/', (c) => {
+  const session = c.get('session');
+  const admin = c.get('admin');
+  const person = c.get('person');
+
+  if (admin) {
+    return c.json({
+      role: 'admin',
+      email: admin.email,
+      // Admins need the authenticator step (aal2) before any admin data (R8).
+      needsSecondStep: session.aal !== 'aal2',
+    });
+  }
+  return c.json({
+    role: 'client',
+    email: person!.email,
+    displayName: person!.displayName,
+    isApprover: person!.role === 'approver',
+  });
+});
