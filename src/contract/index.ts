@@ -71,6 +71,14 @@ export const totpCode = z.string().trim().regex(/^\d{6}$/);
 
 const peopleLimit = z.number().int().min(PEOPLE_LIMIT_MIN).max(PEOPLE_LIMIT_MAX);
 
+// ------------------------------------------------------------------ health
+
+/** GET /api/health: the Worker is up, and which environment it is. */
+export const healthResponse = z.object({
+  ok: z.literal(true),
+  environment: z.enum(['local', 'dev', 'uat', 'prod']).nullable(),
+});
+
 // ---------------------------------------------------------------- sign-in
 // These keep their own error codes (invalid_email, invalid_code) so a refused
 // sign-in never says which part was wrong.

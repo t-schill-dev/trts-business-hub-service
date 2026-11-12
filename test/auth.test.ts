@@ -8,6 +8,7 @@ describe('health', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('x-robots-tag')).toContain('noindex');
     expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(await res.json()).toEqual({ ok: true, environment: 'local' });
   });
 });
 

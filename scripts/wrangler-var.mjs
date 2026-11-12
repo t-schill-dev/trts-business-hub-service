@@ -1,6 +1,6 @@
-// Prints one value from the "vars" block of wrangler.jsonc, so workflows read
+// Prints one variable of one environment from wrangler.jsonc, so workflows read
 // the same config file as the Worker instead of keeping a second copy.
-// Usage: node scripts/wrangler-var.mjs SUPABASE_URL
+// Usage: node scripts/wrangler-var.mjs SUPABASE_URL [dev|uat|prod]   (default dev)
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -24,15 +24,24 @@ export function parseJsonc(src) {
   return JSON.parse(out.replace(/,(\s*[}\]])/g, '$1'));
 }
 
-export function wranglerVars(path = new URL('../wrangler.jsonc', import.meta.url)) {
-  return parseJsonc(readFileSync(path, 'utf8')).vars ?? {};
+export function wranglerConfig(path = new URL('../wrangler.jsonc', import.meta.url)) {
+  return parseJsonc(readFileSync(path, 'utf8'));
+}
+
+/** The variables of one environment: dev = top level, uat/prod = env blocks. */
+export function wranglerVars(environment = 'dev', path) {
+  const cfg = wranglerConfig(path);
+  if (environment === 'dev') return cfg.vars ?? {};
+  const block = cfg.env?.[environment];
+  if (!block) throw new Error(`wrangler.jsonc has no environment ${environment}`);
+  return block.vars ?? {};
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const name = process.argv[2];
-  const value = wranglerVars()[name];
+  const [name, environment = 'dev'] = process.argv.slice(2);
+  const value = wranglerVars(environment)[name];
   if (typeof value !== 'string' || !value) {
-    console.error(`wrangler.jsonc has no var ${name}`);
+    console.error(`wrangler.jsonc has no var ${name} for ${environment}`);
     process.exit(1);
   }
   process.stdout.write(value);

@@ -4,9 +4,9 @@
 //   {displayName}       the invited person's name
 //   {organizationName}  the client
 //   {portalUrl}         PORTAL_URL from wrangler.jsonc
-//   {ownerName} {ownerFirstName} {ownerTitle}   OWNER_NAME, OWNER_TITLE
-//   {replyTime}         "3 business days", from REPLY_BUSINESS_DAYS
-//   {brandName}         BRAND_NAME
+//   {ownerName} {ownerFirstName} {ownerTitle}   from config/site.json
+//   {replyTime}         "3 business days", from config/site.json
+//   {brandName}         from config/site.json
 
 export const WELCOME_COPY = {
   subject: 'Your project space is ready',

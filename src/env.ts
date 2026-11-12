@@ -1,5 +1,6 @@
 export interface Bindings {
-  ENVIRONMENT: string; // "local" | "uat" | "production"
+  /** local | dev | uat | prod (see src/config.ts). */
+  ENVIRONMENT: string;
   SUPABASE_URL: string;
   SUPABASE_ANON_KEY: string;
   SUPABASE_SERVICE_KEY: string;
@@ -9,11 +10,6 @@ export interface Bindings {
   PORTAL_URL: string;
   /** Sender of welcome emails, on the domain verified in Resend. */
   MAIL_FROM: string;
-  BRAND_NAME: string;
-  OWNER_NAME: string;
-  OWNER_TITLE: string;
-  /** Whole number, as text (Worker vars are strings). */
-  REPLY_BUSINESS_DAYS: string;
 }
 
 import type { AdminRecord, PersonRecord } from './lib/directory';

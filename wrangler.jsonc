@@ -3,27 +3,66 @@
   "name": "trts-client-portal-service",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
-  // Lets Cloudflare build a preview for each pull request (command: npx wrangler preview).
-  "previews": {},
   "observability": { "enabled": true },
-  // The service's config file. Every deployment-specific value lives here (and
-  // nowhere in src/): src/config.ts reads and checks them. All are public.
-  // Keeping them here stops a deploy from wiping them out of the dashboard.
-  // The keep-awake workflow reads SUPABASE_URL and SUPABASE_ANON_KEY from here too.
-  // When UAT gets its own Supabase project (Phase 8), add an "env": { "uat": { "vars": {...} } } block.
+  // One settings block per environment. Cloudflare copies nothing between them,
+  // so each block lists every variable; test/config.test.ts checks they are complete.
+  // Business details that never change per environment are in config/site.json.
+  // All values here are public. Secrets (SUPABASE_SERVICE_KEY, RESEND_API_KEY)
+  // are set per environment with wrangler, never in this file.
+  //
+  //   local  wrangler dev with .dev.vars (ENVIRONMENT=local; see .dev.vars.example)
+  //   dev    the top level and pull request previews (npx wrangler preview)
+  //   uat    uat branch: npx wrangler deploy --env uat
+  //   prod   main branch: npx wrangler deploy --env prod
+  //
+  // Until Phase 8 every environment uses the one Supabase project and the portal
+  // address. Then uat gets its own Supabase project, Worker name and address here.
+
+  // Top level: dev. Also what a deploy without --env gets, so it is never mistaken for uat or prod.
   "vars": {
-    "ENVIRONMENT": "production",
+    "ENVIRONMENT": "dev",
     "SUPABASE_URL": "https://evgtmsofjqlvulljppcl.supabase.co",
     "SUPABASE_ANON_KEY": "sb_publishable_yxPgfNBTZt3DvuAZX6Uvcw_S3utGjs7",
     "PORTAL_URL": "https://portal.traumaresponsive-trainingsolutions.com",
-    "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>",
-    "BRAND_NAME": "Trauma Responsive Training Solutions",
-    "OWNER_NAME": "Saige Schill",
-    "OWNER_TITLE": "Founder and Lead Designer",
-    "REPLY_BUSINESS_DAYS": "3"
+    "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>"
+  },
+
+  // dev: pull request previews. Secrets for all new previews:
+  //   npx wrangler preview base-config secret put SUPABASE_SERVICE_KEY   (and RESEND_API_KEY)
+  "previews": {
+    "vars": {
+      "ENVIRONMENT": "dev",
+      "SUPABASE_URL": "https://evgtmsofjqlvulljppcl.supabase.co",
+      "SUPABASE_ANON_KEY": "sb_publishable_yxPgfNBTZt3DvuAZX6Uvcw_S3utGjs7",
+      "PORTAL_URL": "https://portal.traumaresponsive-trainingsolutions.com",
+      "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>"
+    }
+  },
+
+  "env": {
+    // uat: the uat branch. Same Worker as today (portal address) until Phase 8.
+    "uat": {
+      "name": "trts-client-portal-service",
+      "vars": {
+        "ENVIRONMENT": "uat",
+        "SUPABASE_URL": "https://evgtmsofjqlvulljppcl.supabase.co",
+        "SUPABASE_ANON_KEY": "sb_publishable_yxPgfNBTZt3DvuAZX6Uvcw_S3utGjs7",
+        "PORTAL_URL": "https://portal.traumaresponsive-trainingsolutions.com",
+        "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>"
+      }
+    },
+    // prod: the main branch, from go-live.
+    "prod": {
+      "name": "trts-client-portal-service",
+      "vars": {
+        "ENVIRONMENT": "prod",
+        "SUPABASE_URL": "https://evgtmsofjqlvulljppcl.supabase.co",
+        "SUPABASE_ANON_KEY": "sb_publishable_yxPgfNBTZt3DvuAZX6Uvcw_S3utGjs7",
+        "PORTAL_URL": "https://portal.traumaresponsive-trainingsolutions.com",
+        "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>"
+      }
+    }
   }
-  // Secrets: SUPABASE_SERVICE_KEY and RESEND_API_KEY. Never put them in this file; set them with:
-  //   wrangler secret put SUPABASE_SERVICE_KEY   (or Cloudflare dashboard > Variables and Secrets > Secret)
   // Route (Phase 0): <PORTAL_URL>/api/* is attached to this Worker in the
   // Cloudflare dashboard, so the web app and the API share one address and no CORS is needed.
 }

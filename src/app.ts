@@ -1,5 +1,7 @@
 import { Hono } from 'hono';
 import type { Bindings, Variables } from './env';
+import { ConfigError } from './config';
+import { healthResponse } from './contract';
 import type { AuthClient } from './lib/supabaseAuth';
 import type { Directory } from './lib/directory';
 import type { VerifyToken } from './lib/tokens';
@@ -27,14 +29,19 @@ export type AppEnv = { Bindings: Bindings; Variables: Variables & { deps: Deps }
 export function createApp(getDeps: (env: Bindings) => Deps) {
   const app = new Hono<AppEnv>();
 
+  app.use('*', securityHeaders);
+  // Health answers before config is read, so it shows the Worker is up even
+  // when a variable is missing (the next request's log names the variable).
+  app.get('/api/health', (c) => {
+    const r = healthResponse.safeParse({ ok: true, environment: c.env.ENVIRONMENT ?? null });
+    return c.json(r.success ? r.data : { ok: true, environment: null });
+  });
+
   app.use('*', async (c, next) => {
     c.set('deps', getDeps(c.env));
     await next();
   });
-  app.use('*', securityHeaders);
   app.use('/api/*', requireJsonForWrites);
-
-  app.get('/api/health', (c) => c.json({ ok: true }));
 
   app.route('/api/auth', authRoutes);
 
@@ -48,7 +55,9 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
   app.notFound((c) => c.json({ error: 'not_found' }, 404));
   app.onError((err, c) => {
     // Log the kind of failure only: no emails, codes, tokens or request bodies.
-    console.error('api error:', err instanceof Error ? err.name : 'unknown');
+    // A missing Worker variable is logged by name (names are not secret).
+    if (err instanceof ConfigError) console.error('api error: config', err.variable);
+    else console.error('api error:', err instanceof Error ? err.name : 'unknown');
     return c.json({ error: 'server_error' }, 500);
   });
 
