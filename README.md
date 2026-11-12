@@ -95,6 +95,16 @@ npm run dev
 `GET /api/health` answers with the environment's name. Until Phase 8 all of them use the one Supabase
 project and the portal address; then `uat` gets its own Supabase project, Worker name and address in its block.
 
+### Cloudflare build settings (Settings, then Builds)
+
+| Setting | uat (today) | prod (from go-live) |
+| --- | --- | --- |
+| Production branch | `uat` | `main` |
+| Deploy command | `npx wrangler deploy --env uat` | `npx wrangler deploy --env prod` |
+| Non-production branch deploy command | `npx wrangler preview` | `npx wrangler preview` |
+
+A changed setting applies from the next build. `GET /api/health` shows which environment is live.
+
 ### Where each value lives
 
 | Kind | Where | Examples |
