@@ -1,5 +1,5 @@
 import { createApp, type Deps } from '../src/app';
-import type { AuthClient, AuthTokens } from '../src/lib/supabaseAuth';
+import type { AuthClient, AuthTokens, TotpEnrollment } from '../src/lib/supabaseAuth';
 import type {
   AdminRecord,
   Directory,
@@ -69,6 +69,31 @@ export class FakeAuth implements AuthClient {
     return this.verifyCode(email, this.codes.get(email) ?? '');
   }
   async signOutEverywhere() {}
+
+  /** authUserId -> confirmed factor id */
+  verifiedFactors = new Map<string, string>();
+  enrolled: string[] = [];
+  totpCode = '123456';
+  private userOf = (accessToken: string) => /^tok:(user-[^:]+):/.exec(accessToken)?.[1] ?? '';
+  async getVerifiedTotpFactor(accessToken: string) {
+    return this.verifiedFactors.get(this.userOf(accessToken)) ?? null;
+  }
+  async enrollTotp(accessToken: string): Promise<TotpEnrollment> {
+    this.enrolled.push(this.userOf(accessToken));
+    return { factorId: 'factor-1', qrCode: 'data:image/svg+xml;utf8,qr', secret: 'SECRET' };
+  }
+  async verifyTotp(accessToken: string, factorId: string, code: string): Promise<AuthTokens | null> {
+    if (code !== this.totpCode) return null;
+    const user = this.userOf(accessToken);
+    this.verifiedFactors.set(user, factorId);
+    return {
+      accessToken: `tok:${user}:aal2`,
+      refreshToken: `refresh-${user}`,
+      authUserId: user,
+      email: user.replace('user-', ''),
+      expiresIn: 3600,
+    };
+  }
 }
 
 /** tokens look like "tok:<authUserId>:<aal>" in tests */
