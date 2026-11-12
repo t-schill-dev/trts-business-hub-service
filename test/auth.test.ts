@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alice, setup } from './helpers';
+import { alice, setCookies, setup } from './helpers';
 
 describe('health', () => {
   it('answers ok and is marked noindex / no-store', async () => {
@@ -72,7 +72,7 @@ describe('verify-code', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ role: 'client' });
 
-    const cookies = res.headers.getSetCookie();
+    const cookies = setCookies(res);
     expect(cookies.some((c) => c.startsWith('trts_session=') && /HttpOnly/i.test(c))).toBe(true);
     expect(cookies.every((c) => /SameSite=Strict/i.test(c))).toBe(true);
     expect(cookies.every((c) => /Max-Age=1800/i.test(c))).toBe(true);
@@ -86,7 +86,7 @@ describe('verify-code', () => {
     auth.codes.set(alice.email, '123456');
     const res = await post('/api/auth/verify-code', { email: alice.email, code: '000000' });
     expect(res.status).toBe(401);
-    expect(res.headers.getSetCookie()).toEqual([]);
+    expect(setCookies(res)).toEqual([]);
   });
 
   it('refuses a correct code for someone who is no longer active', async () => {
@@ -96,7 +96,7 @@ describe('verify-code', () => {
     auth.codes.set(alice.email, '123456');
     const res = await post('/api/auth/verify-code', { email: alice.email, code: '123456' });
     expect(res.status).toBe(401);
-    expect(res.headers.getSetCookie()).toEqual([]);
+    expect(setCookies(res)).toEqual([]);
   });
 
   it('only accepts 6-digit codes', async () => {
@@ -111,7 +111,7 @@ describe('sign-out', () => {
     const { post } = setup();
     const res = await post('/api/auth/sign-out', {});
     expect(res.status).toBe(200);
-    const cookies = res.headers.getSetCookie().join(' ');
+    const cookies = setCookies(res).join(' ');
     expect(cookies).toContain('trts_session=;');
     expect(cookies).toContain('trts_refresh=;');
   });

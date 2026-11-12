@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alice, setup } from './helpers';
+import { alice, setCookies, setup } from './helpers';
 
 const cookie = (email: string, aal = 'aal1') => ({ Cookie: `trts_session=tok:user-${email}:${aal}` });
 
@@ -31,7 +31,7 @@ describe('GET /api/me', () => {
     directory.inactive.add(alice.id);
     const res = await call('/api/me', { headers: cookie(alice.email) });
     expect(res.status).toBe(403);
-    expect(res.headers.getSetCookie().join(' ')).toContain('trts_session=;');
+    expect(setCookies(res).join(' ')).toContain('trts_session=;');
   });
 
   it('shows admins the second step until they are at aal2', async () => {
@@ -49,7 +49,7 @@ describe('GET /api/me', () => {
     const res = await call('/api/me', {
       headers: { Cookie: `trts_session=tok:user-${alice.email}:aal1; trts_refresh=refresh-x` },
     });
-    expect(res.headers.getSetCookie().some((c) => /Max-Age=1800/.test(c))).toBe(true);
+    expect(setCookies(res).some((c) => /Max-Age=1800/.test(c))).toBe(true);
   });
 
   it('ignores a forged or expired token', async () => {
