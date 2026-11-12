@@ -33,6 +33,15 @@ describe('config', () => {
     expect(cfg.portalUrl.startsWith('https://')).toBe(true);
   });
 
+  it('previews repeat every variable (Cloudflare does not copy them); only ENVIRONMENT differs', () => {
+    const cfg = parseJsonc(readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8'));
+    const { ENVIRONMENT: prodEnv, ...prod } = cfg.vars;
+    const { ENVIRONMENT: previewEnv, ...preview } = cfg.previews.vars;
+    expect(prodEnv).toBe('production');
+    expect(previewEnv).toBe('preview');
+    expect(preview).toEqual(prod);
+  });
+
   it('parses comments without breaking // inside strings', () => {
     expect(parseJsonc('{ // c\n "a": "https://x/y", /* b */ "b": [1,], }')).toEqual({ a: 'https://x/y', b: [1] });
   });

@@ -3,8 +3,6 @@
   "name": "trts-client-portal-service",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
-  // Lets Cloudflare build a preview for each pull request (command: npx wrangler preview).
-  "previews": {},
   "observability": { "enabled": true },
   // The service's config file. Every deployment-specific value lives here (and
   // nowhere in src/): src/config.ts reads and checks them. All are public.
@@ -21,6 +19,25 @@
     "OWNER_NAME": "Saige Schill",
     "OWNER_TITLE": "Founder and Lead Designer",
     "REPLY_BUSINESS_DAYS": "3"
+  },
+  // Pull request previews (npx wrangler preview). Cloudflare does NOT copy the
+  // settings above into previews, so they are repeated here; only ENVIRONMENT
+  // differs (test/config.test.ts fails if anything else drifts).
+  // Preview secrets are set once for all new previews:
+  //   npx wrangler preview base-config secret put SUPABASE_SERVICE_KEY   (and RESEND_API_KEY)
+  // Until Phase 8 previews use the same Supabase project as uat.
+  "previews": {
+    "vars": {
+      "ENVIRONMENT": "preview",
+      "SUPABASE_URL": "https://evgtmsofjqlvulljppcl.supabase.co",
+      "SUPABASE_ANON_KEY": "sb_publishable_yxPgfNBTZt3DvuAZX6Uvcw_S3utGjs7",
+      "PORTAL_URL": "https://portal.traumaresponsive-trainingsolutions.com",
+      "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>",
+      "BRAND_NAME": "Trauma Responsive Training Solutions",
+      "OWNER_NAME": "Saige Schill",
+      "OWNER_TITLE": "Founder and Lead Designer",
+      "REPLY_BUSINESS_DAYS": "3"
+    }
   }
   // Secrets: SUPABASE_SERVICE_KEY and RESEND_API_KEY. Never put them in this file; set them with:
   //   wrangler secret put SUPABASE_SERVICE_KEY   (or Cloudflare dashboard > Variables and Secrets > Secret)

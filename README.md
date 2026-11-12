@@ -93,6 +93,10 @@ No address, sender or business name is written in `src/`. There are three places
 
 - To change a value, edit `wrangler.jsonc` and merge; the next deploy applies it. A missing or malformed
   value makes `src/config.ts` refuse the request and log the variable's name.
+- Pull request previews do not copy any setting from production. `wrangler.jsonc` repeats the variables in
+  its `"previews"` block (a test keeps them in step), and the two secrets are set once for all new previews with
+  `npx wrangler preview base-config secret put SUPABASE_SERVICE_KEY` (and `RESEND_API_KEY`), or in the dashboard
+  under Settings, Variables and Secrets, Previews Base.
 - Local development: `.dev.vars` overrides `wrangler.jsonc` (see `.dev.vars.example`).
 - A second environment (the UAT Supabase project planned for Phase 8): add `"env": { "uat": { "vars": { ... } } }`
   in `wrangler.jsonc` rather than editing code.
