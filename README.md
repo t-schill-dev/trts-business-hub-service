@@ -86,6 +86,8 @@ No address, sender or business name is written in `src/`. There are three places
   in `wrangler.jsonc` rather than editing code.
 - GitHub Actions read the same file through `node scripts/wrangler-var.mjs NAME`, so there is no second copy
   in GitHub variables. Only real secrets (backup) are GitHub secrets.
+- Email wording lives in `src/emails/*.copy.ts` as text blocks with `{placeholders}`; the shared look
+  (layout and brand colours) is `src/emails/layout.ts`. Change the wording there, not in the mailer.
 - `test/config.test.ts` checks that `wrangler.jsonc` has every value and that no address or business name
   creeps back into `src/`.
 

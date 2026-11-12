@@ -42,3 +42,14 @@ describe('welcome email', () => {
     expect(welcomeEmail({ ...mail, displayName: ' ' }, brand).text.startsWith('Hello,')).toBe(true);
   });
 });
+
+describe('email text blocks', () => {
+  it('every placeholder in the welcome wording has a value', async () => {
+    const { WELCOME_COPY } = await import('../src/emails/welcome.copy');
+    const { fill } = await import('../src/emails/fill');
+    expect(() => fill('{ownerNmae}', {})).toThrow('no value for {ownerNmae}');
+    // welcomeEmail fills every block; it would throw on an unknown placeholder.
+    expect(JSON.stringify(WELCOME_COPY)).toContain('{portalUrl}');
+    expect(() => welcomeEmail({ to: 'a@b.c', displayName: 'A', organizationName: 'O', idempotencyKey: 'k' }, loadConfig(testEnv))).not.toThrow();
+  });
+});
