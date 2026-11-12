@@ -118,3 +118,7 @@ export const alice: PersonRecord = {
   displayName: 'Alice',
   role: 'approver',
 };
+
+/** Read every Set-Cookie header (Headers.getSetCookie is missing from the Workers typings). */
+export const setCookies = (res: Response): string[] =>
+  (res.headers as unknown as { getSetCookie(): string[] }).getSetCookie();
