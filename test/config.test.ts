@@ -1,45 +1,62 @@
 import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { ConfigError, loadConfig } from '../src/config';
+import { checkSite, ConfigError, ENVIRONMENTS, loadConfig } from '../src/config';
+import siteFile from '../config/site.json';
 // @ts-expect-error plain JS helper shared with the keep-awake workflow
-import { parseJsonc, wranglerVars } from '../scripts/wrangler-var.mjs';
-import { testEnv } from './helpers';
+import { parseJsonc, wranglerConfig, wranglerVars } from '../scripts/wrangler-var.mjs';
+import { testEnv, testSite } from './helpers';
+
+const wrangler = new URL('../wrangler.jsonc', import.meta.url);
+const ENV_VARS = ['ENVIRONMENT', 'SUPABASE_URL', 'SUPABASE_ANON_KEY', 'PORTAL_URL', 'MAIL_FROM'];
 
 describe('config', () => {
-  it('reads and tidies the Worker variables', () => {
-    const cfg = loadConfig({ ...testEnv, PORTAL_URL: 'https://portal.example.test/' });
+  it('reads and tidies the Worker variables and site details', () => {
+    const cfg = loadConfig({ ...testEnv, PORTAL_URL: 'https://portal.example.test/' }, testSite);
     expect(cfg.portalUrl).toBe('https://portal.example.test');
     expect(cfg.replyBusinessDays).toBe(2);
+    expect(cfg.environment).toBe('local');
   });
 
-  it('refuses a missing value, naming the variable', () => {
-    expect(() => loadConfig({ ...testEnv, OWNER_NAME: ' ' })).toThrow(new ConfigError('OWNER_NAME'));
+  it('knows exactly four environments: local, dev, uat, prod', () => {
+    expect(ENVIRONMENTS).toEqual(['local', 'dev', 'uat', 'prod']);
+    expect(() => loadConfig({ ...testEnv, ENVIRONMENT: 'production' }, testSite)).toThrow(new ConfigError('ENVIRONMENT'));
   });
 
-  it('refuses a non-https portal address outside local development', () => {
-    expect(() => loadConfig({ ...testEnv, ENVIRONMENT: 'production', PORTAL_URL: 'http://portal.example.test' })).toThrow(ConfigError);
-    expect(loadConfig({ ...testEnv, PORTAL_URL: 'http://localhost:5173' }).portalUrl).toBe('http://localhost:5173');
+  it('refuses a missing value, naming it', () => {
+    expect(() => loadConfig({ ...testEnv, MAIL_FROM: ' ' }, testSite)).toThrow(new ConfigError('MAIL_FROM'));
+    expect(() => loadConfig(testEnv, { ...testSite, ownerName: '' })).toThrow(new ConfigError('site.json ownerName'));
+    expect(() => loadConfig(testEnv, { ...testSite, replyBusinessDays: 'three' })).toThrow(ConfigError);
   });
 
-  it('refuses a reply time that is not a whole number of days', () => {
-    expect(() => loadConfig({ ...testEnv, REPLY_BUSINESS_DAYS: 'three' })).toThrow(ConfigError);
+  it('allows http addresses only on local', () => {
+    expect(() => loadConfig({ ...testEnv, ENVIRONMENT: 'uat', PORTAL_URL: 'http://portal.example.test' }, testSite)).toThrow(ConfigError);
+    expect(loadConfig({ ...testEnv, PORTAL_URL: 'http://localhost:5173' }, testSite).portalUrl).toBe('http://localhost:5173');
   });
 
-  it('wrangler.jsonc sets every variable the service needs', () => {
-    const vars = wranglerVars(new URL('../wrangler.jsonc', import.meta.url));
+  it('config/site.json is complete', () => {
+    expect(() => checkSite(siteFile)).not.toThrow();
+  });
+
+  it.each([
+    ['dev', 'top level'],
+    ['uat', 'env.uat'],
+    ['prod', 'env.prod'],
+  ])('wrangler.jsonc: the %s block (%s) sets every variable, and names itself', (name) => {
+    const vars = wranglerVars(name, wrangler);
+    expect(Object.keys(vars).sort()).toEqual([...ENV_VARS].sort());
     const cfg = loadConfig({ ...vars, SUPABASE_SERVICE_KEY: 'x' });
-    expect(cfg.environment).toBe('production');
+    expect(cfg.environment).toBe(name);
     expect(cfg.portalUrl.startsWith('https://')).toBe(true);
   });
 
-  it('previews repeat every variable (Cloudflare does not copy them); only ENVIRONMENT differs', () => {
-    const cfg = parseJsonc(readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8'));
-    const { ENVIRONMENT: prodEnv, ...prod } = cfg.vars;
-    const { ENVIRONMENT: previewEnv, ...preview } = cfg.previews.vars;
-    expect(prodEnv).toBe('production');
-    expect(previewEnv).toBe('preview');
-    expect(preview).toEqual(prod);
+  it('wrangler.jsonc: previews are dev, and uat and prod deploy the same Worker until Phase 8', () => {
+    const cfg = wranglerConfig(wrangler);
+    expect(Object.keys(cfg.previews.vars).sort()).toEqual([...ENV_VARS].sort());
+    expect(cfg.previews.vars.ENVIRONMENT).toBe('dev');
+    expect(Object.keys(cfg.env).sort()).toEqual(['prod', 'uat']);
+    expect(cfg.env.uat.name).toBe(cfg.name);
+    expect(cfg.env.prod.name).toBe(cfg.name);
   });
 
   it('parses comments without breaking // inside strings', () => {

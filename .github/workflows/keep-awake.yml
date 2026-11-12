@@ -16,17 +16,25 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Ask the database API for its description
+      - name: Ask each environment's database API for its description
         run: |
-          # Both values are public and come from the service's config file, wrangler.jsonc.
-          url=$(node scripts/wrangler-var.mjs SUPABASE_URL)
-          key=$(node scripts/wrangler-var.mjs SUPABASE_ANON_KEY)
-          # The new publishable keys may not list the API root, so ask for a table the
-          # public role may not read. The database answers with a permission error
-          # (code 42501), which proves the request reached it. Nothing is read.
-          body=$(curl -sS --max-time 30 -w '\n%{http_code}' -H "apikey: $key" -H "Accept-Profile: portal" "$url/rest/v1/people?select=id&limit=1")
-          code=$(printf '%s' "$body" | tail -n1)
-          echo "status $code"
-          printf '%s' "$body" | head -n1 | cut -c1-200
-          if [ "$code" = "200" ] || printf '%s' "$body" | grep -q '42501'; then exit 0; fi
-          exit 1
+          # Values are public and come from the service's config file, wrangler.jsonc.
+          # uat and prod share one Supabase project until Phase 8; each project is pinged once.
+          seen=""
+          fail=0
+          for envname in uat prod; do
+            url=$(node scripts/wrangler-var.mjs SUPABASE_URL "$envname")
+            key=$(node scripts/wrangler-var.mjs SUPABASE_ANON_KEY "$envname")
+            case " $seen " in *" $url "*) continue ;; esac
+            seen="$seen $url"
+            # The new publishable keys may not list the API root, so ask for a table the
+            # public role may not read. The database answers with a permission error
+            # (code 42501), which proves the request reached it. Nothing is read.
+            body=$(curl -sS --max-time 30 -w '\n%{http_code}' -H "apikey: $key" -H "Accept-Profile: portal" "$url/rest/v1/people?select=id&limit=1")
+            code=$(printf '%s' "$body" | tail -n1)
+            echo "$envname: status $code"
+            printf '%s' "$body" | head -n1 | cut -c1-200
+            if [ "$code" = "200" ] || printf '%s' "$body" | grep -q '42501'; then continue; fi
+            fail=1
+          done
+          exit $fail

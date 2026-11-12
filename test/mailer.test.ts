@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { welcomeEmail } from '../src/lib/mailer';
 import { loadConfig } from '../src/config';
-import { testEnv } from './helpers';
+import { testEnv, testSite } from './helpers';
 
 describe('welcome email', () => {
   const mail = { to: 'dana@harbor.example', displayName: 'Dana', organizationName: 'Harbor <Health>', idempotencyKey: 'k' };
-  const brand = loadConfig(testEnv);
+  const brand = loadConfig(testEnv, testSite);
 
   it('uses the configured portal address, contact person and reply time', () => {
     const { subject, text, html } = welcomeEmail(mail, brand);
@@ -50,6 +50,6 @@ describe('email text blocks', () => {
     expect(() => fill('{ownerNmae}', {})).toThrow('no value for {ownerNmae}');
     // welcomeEmail fills every block; it would throw on an unknown placeholder.
     expect(JSON.stringify(WELCOME_COPY)).toContain('{portalUrl}');
-    expect(() => welcomeEmail({ to: 'a@b.c', displayName: 'A', organizationName: 'O', idempotencyKey: 'k' }, loadConfig(testEnv))).not.toThrow();
+    expect(() => welcomeEmail({ to: 'a@b.c', displayName: 'A', organizationName: 'O', idempotencyKey: 'k' }, loadConfig(testEnv, testSite))).not.toThrow();
   });
 });

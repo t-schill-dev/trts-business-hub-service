@@ -83,29 +83,35 @@ npm run dev
 
 ## Configuration
 
-No address, sender or business name is written in `src/`. There are three places, each for one kind of value:
+### Environments
+
+| Name | What runs it | Settings | Deployed by |
+| --- | --- | --- | --- |
+| `local` | `npm run dev` on your computer | top-level `vars`, overridden by `.dev.vars` | you |
+| `dev` | each pull request preview | `"previews"` block | Cloudflare, `npx wrangler preview` |
+| `uat` | the `uat` branch | `"env": { "uat" }` | Cloudflare, `npx wrangler deploy --env uat` |
+| `prod` | the `main` branch, from go-live | `"env": { "prod" }` | Cloudflare, `npx wrangler deploy --env prod` |
+
+`GET /api/health` answers with the environment's name. Until Phase 8 all of them use the one Supabase
+project and the portal address; then `uat` gets its own Supabase project, Worker name and address in its block.
+
+### Where each value lives
 
 | Kind | Where | Examples |
 | --- | --- | --- |
-| Deployment config (public) | `wrangler.jsonc` `"vars"`, read and checked by `src/config.ts` | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `PORTAL_URL`, `MAIL_FROM`, `BRAND_NAME`, `OWNER_NAME`, `OWNER_TITLE`, `REPLY_BUSINESS_DAYS` |
-| Secrets | `wrangler secret put` or Cloudflare dashboard, never a file | `SUPABASE_SERVICE_KEY`, `RESEND_API_KEY` |
-| Product rules (same everywhere) | `src/policy.ts` | daily code cap, idle sign-out, invitation wait, request limits |
+| Per environment (public) | `wrangler.jsonc`, one block per environment, read and checked by `src/config.ts` | `ENVIRONMENT`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `PORTAL_URL`, `MAIL_FROM` |
+| Business details (same everywhere) | `config/site.json` | brand name, contact person and title, reply time |
+| Secrets | `wrangler secret put --env uat` (or `--env prod`), previews: `npx wrangler preview base-config secret put`; never a file | `SUPABASE_SERVICE_KEY`, `RESEND_API_KEY` |
+| Product rules (same everywhere) | `src/policy.ts` | daily code cap, idle sign-out, invitation wait |
 
-- To change a value, edit `wrangler.jsonc` and merge; the next deploy applies it. A missing or malformed
-  value makes `src/config.ts` refuse the request and log the variable's name.
-- Pull request previews do not copy any setting from production. `wrangler.jsonc` repeats the variables in
-  its `"previews"` block (a test keeps them in step), and the two secrets are set once for all new previews with
-  `npx wrangler preview base-config secret put SUPABASE_SERVICE_KEY` (and `RESEND_API_KEY`), or in the dashboard
-  under Settings, Variables and Secrets, Previews Base.
-- Local development: `.dev.vars` overrides `wrangler.jsonc` (see `.dev.vars.example`).
-- A second environment (the UAT Supabase project planned for Phase 8): add `"env": { "uat": { "vars": { ... } } }`
-  in `wrangler.jsonc` rather than editing code.
-- GitHub Actions read the same file through `node scripts/wrangler-var.mjs NAME`, so there is no second copy
-  in GitHub variables. Only real secrets (backup) are GitHub secrets.
+- Cloudflare copies nothing between environment blocks, so each lists every variable.
+  `test/config.test.ts` fails if a block is missing one, or names the wrong environment.
+- A missing or malformed value makes `src/config.ts` refuse the request and log the setting's name.
+- GitHub Actions read the same file: `node scripts/wrangler-var.mjs NAME uat`. Only real secrets (backup)
+  are GitHub secrets.
 - Email wording lives in `src/emails/*.copy.ts` as text blocks with `{placeholders}`; the shared look
-  (layout and brand colours) is `src/emails/layout.ts`. Change the wording there, not in the mailer.
-- `test/config.test.ts` checks that `wrangler.jsonc` has every value and that no address or business name
-  creeps back into `src/`.
+  (layout and brand colours) is `src/emails/layout.ts`.
+- `test/config.test.ts` also checks that no address or business name creeps back into `src/`.
 
 ## Not built yet (on purpose)
 

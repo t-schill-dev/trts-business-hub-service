@@ -1,0 +1,7 @@
+{
+  "$comment": "Business details, the same in every environment. Read by src/config.ts. Per-environment values (addresses, sender, database) are in wrangler.jsonc.",
+  "brandName": "Trauma Responsive Training Solutions",
+  "ownerName": "Saige Schill",
+  "ownerTitle": "Founder and Lead Designer",
+  "replyBusinessDays": 3
+}

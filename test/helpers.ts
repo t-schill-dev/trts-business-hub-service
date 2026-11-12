@@ -132,6 +132,9 @@ const noDb: Db = {
   },
 };
 
+/** Business details for tests (same shape as config/site.json). */
+export const testSite = { brandName: 'Example Studio', ownerName: 'Robin Vale', ownerTitle: 'Founder', replyBusinessDays: 2 };
+
 /** Worker variables for tests (same names as wrangler.jsonc "vars"). */
 export const testEnv: Bindings = {
   ENVIRONMENT: 'local',
@@ -140,10 +143,6 @@ export const testEnv: Bindings = {
   SUPABASE_SERVICE_KEY: 'service',
   PORTAL_URL: 'https://portal.example.test',
   MAIL_FROM: 'Example Studio <noreply@mail.example.test>',
-  BRAND_NAME: 'Example Studio',
-  OWNER_NAME: 'Robin Vale',
-  OWNER_TITLE: 'Founder',
-  REPLY_BUSINESS_DAYS: '2',
 };
 
 export function setup(opts: { db?: Db; mailer?: Mailer | null } = {}) {
