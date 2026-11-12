@@ -1,0 +1,76 @@
+import type { MiddlewareHandler } from 'hono';
+import type { AppEnv } from './app';
+import {
+  clearSessionCookies,
+  readAccessCookie,
+  readRefreshCookie,
+  setSessionCookies,
+} from './lib/cookies';
+
+export const securityHeaders: MiddlewareHandler<AppEnv> = async (c, next) => {
+  await next();
+  c.header('X-Content-Type-Options', 'nosniff');
+  c.header('Referrer-Policy', 'no-referrer');
+  c.header('Cache-Control', 'no-store');
+  c.header('X-Robots-Tag', 'noindex, nofollow');
+};
+
+/**
+ * Cookies are SameSite=Strict already. As a second guard against cross-site
+ * form posts, every write must be JSON (a plain HTML form cannot send that).
+ */
+export const requireJsonForWrites: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(c.req.method)) {
+    const type = c.req.header('Content-Type') ?? '';
+    if (!type.toLowerCase().startsWith('application/json')) {
+      return c.json({ error: 'json_required' }, 415);
+    }
+  }
+  await next();
+};
+
+/**
+ * Every protected request: valid session token (refreshed from the refresh
+ * cookie when needed), then the person must still be active in the database.
+ * Removing a person takes effect on their very next request.
+ */
+export const requireSession: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const deps = c.get('deps');
+  let token = readAccessCookie(c);
+  let session = token ? await deps.verifyToken(token) : null;
+
+  if (!session) {
+    const refresh = readRefreshCookie(c);
+    const renewed = refresh ? await deps.auth.refresh(refresh) : null;
+    if (renewed) {
+      session = await deps.verifyToken(renewed.accessToken);
+      if (session) {
+        token = renewed.accessToken;
+        setSessionCookies(c, renewed.accessToken, renewed.refreshToken);
+      }
+    }
+  } else if (token) {
+    // Sliding 30-minute idle window: renew cookie lifetime on real use.
+    const refresh = readRefreshCookie(c);
+    if (refresh) setSessionCookies(c, token, refresh);
+  }
+
+  if (!session) {
+    clearSessionCookies(c);
+    return c.json({ error: 'not_signed_in' }, 401);
+  }
+
+  const [person, admin] = await Promise.all([
+    deps.directory.findActivePersonByAuthUser(session.authUserId),
+    deps.directory.findActiveAdminByAuthUser(session.authUserId),
+  ]);
+  if (!person && !admin) {
+    clearSessionCookies(c);
+    return c.json({ error: 'access_removed' }, 403);
+  }
+
+  c.set('session', session);
+  c.set('person', person);
+  c.set('admin', admin);
+  await next();
+};

@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "trts-client-portal-service",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "observability": { "enabled": true },
+  "vars": { "ENVIRONMENT": "production" }
+  // Secrets are NOT stored here. Set them with:
+  //   wrangler secret put SUPABASE_URL | SUPABASE_ANON_KEY | SUPABASE_SERVICE_KEY
+  // Route (Phase 0): portal.traumaresponsive-trainingsolutions.com/api/*
+  // is attached to this Worker in the Cloudflare dashboard, so the web app
+  // and the API share one address and no CORS is needed.
+}
