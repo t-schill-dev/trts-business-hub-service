@@ -145,7 +145,20 @@ export const testEnv: Bindings = {
   MAIL_FROM: 'Example Studio <noreply@mail.example.test>',
 };
 
-export function setup(opts: { db?: Db; mailer?: Mailer | null } = {}) {
+/** In-memory stand-in for Cloudflare's rate limiter: `limit` calls per key. */
+export function fakeRateLimit(limit: number) {
+  const counts = new Map<string, number>();
+  return {
+    keys: counts,
+    async limit({ key }: { key: string }) {
+      const n = (counts.get(key) ?? 0) + 1;
+      counts.set(key, n);
+      return { success: n <= limit };
+    },
+  };
+}
+
+export function setup(opts: { db?: Db; mailer?: Mailer | null; env?: Partial<Bindings> } = {}) {
   let current = new Date('2026-11-12T15:00:00Z');
   const clock = () => current;
   const directory = new FakeDirectory(clock);
@@ -153,7 +166,7 @@ export function setup(opts: { db?: Db; mailer?: Mailer | null } = {}) {
   const mailer = opts.mailer === undefined ? new FakeMailer() : opts.mailer;
   const deps: Deps = { auth, directory, db: opts.db ?? noDb, mailer, verifyToken, now: clock };
   const app = createApp(() => deps);
-  const env = testEnv;
+  const env: Bindings = { ...testEnv, ...opts.env };
   const call = (path: string, init: RequestInit = {}) =>
     app.request(path, init, env);
   const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>

@@ -12,6 +12,7 @@ beforeAll(async () => {
   await db.exec(sql('0001_foundation.sql'));
   await db.exec(sql('0002_grants.sql'));
   await db.exec(sql('0003_admin_console.sql'));
+  await db.exec(sql('0004_lock_public_helper.sql')); // no helper here: must be a no-op
 });
 
 async function org(limit: number) {
@@ -132,5 +133,22 @@ describe('admin console tables (0003)', () => {
     );
     expect(r.rows.length).toBeGreaterThan(10);
     for (const row of r.rows) expect(row.allowed, row.fn).toBe(false);
+  });
+});
+
+describe('public helper lock (0004)', () => {
+  it('stops anon and signed-in roles running rls_auto_enable()', async () => {
+    const pg = new PGlite();
+    await pg.exec(`
+      create role anon; create role authenticated;
+      create function public.rls_auto_enable() returns void language sql security definer as 'select';
+      grant execute on function public.rls_auto_enable() to anon, authenticated;
+    `);
+    await pg.exec(sql('0004_lock_public_helper.sql'));
+    const r = await pg.query<{ anon: boolean; authed: boolean }>(`
+      select has_function_privilege('anon', 'public.rls_auto_enable()', 'execute') as anon,
+             has_function_privilege('authenticated', 'public.rls_auto_enable()', 'execute') as authed`);
+    expect(r.rows[0]).toEqual({ anon: false, authed: false });
+    await pg.close();
   });
 });

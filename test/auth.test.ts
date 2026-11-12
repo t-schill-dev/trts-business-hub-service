@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { alice, setCookies, setup } from './helpers';
+import { alice, fakeRateLimit, setCookies, setup } from './helpers';
+import { AUTH_REQUESTS_PER_MINUTE } from '../src/policy';
 
 describe('health', () => {
   it('answers ok and is marked noindex / no-store', async () => {
@@ -8,6 +9,7 @@ describe('health', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('x-robots-tag')).toContain('noindex');
     expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.headers.get('strict-transport-security')).toBe('max-age=31536000');
     expect(await res.json()).toEqual({ ok: true, environment: 'local' });
   });
 });
@@ -115,5 +117,35 @@ describe('sign-out', () => {
     const cookies = setCookies(res).join(' ');
     expect(cookies).toContain('trts_session=;');
     expect(cookies).toContain('trts_refresh=;');
+  });
+});
+
+describe('sign-in rate limit per visitor address', () => {
+  it('refuses code requests and code checks past the limit, per address', async () => {
+    const limiter = fakeRateLimit(AUTH_REQUESTS_PER_MINUTE);
+    const { post, auth, directory } = setup({ env: { AUTH_RATE_LIMIT: limiter as unknown as RateLimit } });
+    directory.people.push({ ...alice });
+    const from = (ip: string) => ({ 'CF-Connecting-IP': ip });
+
+    for (let i = 0; i < AUTH_REQUESTS_PER_MINUTE; i++) {
+      expect((await post('/api/auth/request-code', { email: alice.email }, from('203.0.113.7'))).status).toBe(202);
+    }
+    const over = await post('/api/auth/request-code', { email: alice.email }, from('203.0.113.7'));
+    expect(over.status).toBe(429);
+    expect(await over.json()).toEqual({ error: 'too_many_requests' });
+    const guess = await post('/api/auth/verify-code', { email: alice.email, code: '123456' }, from('203.0.113.7'));
+    expect(guess.status).toBe(429);
+    expect(auth.sent.length).toBe(AUTH_REQUESTS_PER_MINUTE);
+
+    // Another address is not affected.
+    expect((await post('/api/auth/request-code', { email: alice.email }, from('198.51.100.2'))).status).toBe(202);
+  });
+
+  it('does not count signed-in API calls or sign-out', async () => {
+    const limiter = fakeRateLimit(AUTH_REQUESTS_PER_MINUTE);
+    const { post, call } = setup({ env: { AUTH_RATE_LIMIT: limiter as unknown as RateLimit } });
+    await post('/api/auth/sign-out', {});
+    await call('/api/health');
+    expect(limiter.keys.size).toBe(0);
   });
 });

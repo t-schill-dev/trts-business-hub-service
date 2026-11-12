@@ -13,6 +13,21 @@ export const securityHeaders: MiddlewareHandler<AppEnv> = async (c, next) => {
   c.header('Referrer-Policy', 'no-referrer');
   c.header('Cache-Control', 'no-store');
   c.header('X-Robots-Tag', 'noindex, nofollow');
+  c.header('Strict-Transport-Security', 'max-age=31536000');
+};
+
+/**
+ * Per visitor address limit on sign-in requests (see AUTH_REQUESTS_PER_MINUTE).
+ * Cloudflare sets CF-Connecting-IP; the limiter is missing only in local tests.
+ */
+export const limitSignInRequests: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const limiter = c.env.AUTH_RATE_LIMIT;
+  if (limiter) {
+    const ip = c.req.header('CF-Connecting-IP') ?? 'unknown';
+    const { success } = await limiter.limit({ key: `sign-in:${ip}` });
+    if (!success) return c.json({ error: 'too_many_requests' }, 429);
+  }
+  await next();
 };
 
 /**
