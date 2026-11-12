@@ -3,15 +3,21 @@ import type { Bindings, Variables } from './env';
 import type { AuthClient } from './lib/supabaseAuth';
 import type { Directory } from './lib/directory';
 import type { VerifyToken } from './lib/tokens';
+import type { Db } from './lib/db';
+import type { Mailer } from './lib/mailer';
 import { requireJsonForWrites, requireSession, securityHeaders } from './middleware';
 import { authRoutes } from './routes/auth';
 import { meRoutes } from './routes/me';
 import { adminRoutes } from './routes/admin';
+import { adminConsoleRoutes } from './routes/adminConsole';
 
 /** Everything the API needs from the outside world, so tests can replace it. */
 export interface Deps {
   auth: AuthClient;
   directory: Directory;
+  db: Db;
+  /** null when RESEND_API_KEY is not set: invitations then answer 503. */
+  mailer: Mailer | null;
   verifyToken: VerifyToken;
   now: () => Date;
 }
@@ -36,6 +42,7 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
   protectedApi.use('*', requireSession);
   protectedApi.route('/me', meRoutes);
   protectedApi.route('/admin', adminRoutes);
+  protectedApi.route('/admin', adminConsoleRoutes);
   app.route('/api', protectedApi);
 
   app.notFound((c) => c.json({ error: 'not_found' }, 404));

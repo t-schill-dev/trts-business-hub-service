@@ -15,6 +15,11 @@ export interface AuthClient {
   sendCode(email: string): Promise<void>;
   verifyCode(email: string, code: string): Promise<AuthTokens | null>;
   refresh(refreshToken: string): Promise<AuthTokens | null>;
+  /**
+   * Admin call: make sure a sign-in account exists for this invited email
+   * (people cannot sign themselves up). Fine if it already exists.
+   */
+  ensureUser(email: string): Promise<void>;
   /** Admin call: end every session of this user (used when access is removed). */
   signOutEverywhere(authUserId: string): Promise<void>;
   /** The user's confirmed authenticator factor, if they have set one up. */
@@ -87,6 +92,20 @@ export class SupabaseAuthClient implements AuthClient {
       body: JSON.stringify({ refresh_token: refreshToken }),
     });
     return this.tokens(res);
+  }
+
+  async ensureUser(email: string) {
+    const res = await fetch(`${this.url}/auth/v1/admin/users`, {
+      method: 'POST',
+      headers: this.headers(this.serviceKey),
+      body: JSON.stringify({ email, email_confirm: true }),
+    });
+    if (res.ok) return;
+    if (res.status === 422) {
+      const text = await res.text();
+      if (/exist|registered/i.test(text)) return;
+    }
+    throw new Error(`create user failed: ${res.status}`);
   }
 
   async signOutEverywhere(authUserId: string) {

@@ -13,6 +13,7 @@ describe('GET /api/me', () => {
   it('returns the client profile from the database record', async () => {
     const { call, directory } = setup();
     directory.people.push({ ...alice, authUserId: `user-${alice.email}` });
+    directory.approvers.add(alice.id);
     const res = await call('/api/me', { headers: cookie(alice.email) });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({

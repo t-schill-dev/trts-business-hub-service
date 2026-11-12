@@ -3,6 +3,10 @@ export interface Bindings {
   SUPABASE_URL: string;
   SUPABASE_ANON_KEY: string;
   SUPABASE_SERVICE_KEY: string;
+  /** Secret. Resend API key for welcome emails; invitations are refused without it. */
+  RESEND_API_KEY?: string;
+  /** Sender of welcome emails, on the domain verified in Resend. */
+  MAIL_FROM?: string;
 }
 
 import type { AdminRecord, PersonRecord } from './lib/directory';

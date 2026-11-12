@@ -11,9 +11,10 @@
   "vars": {
     "ENVIRONMENT": "production",
     "SUPABASE_URL": "https://evgtmsofjqlvulljppcl.supabase.co",
-    "SUPABASE_ANON_KEY": "sb_publishable_yxPgfNBTZt3DvuAZX6Uvcw_S3utGjs7"
+    "SUPABASE_ANON_KEY": "sb_publishable_yxPgfNBTZt3DvuAZX6Uvcw_S3utGjs7",
+    "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>"
   }
-  // The only secret is SUPABASE_SERVICE_KEY. Never put it in this file; set it with:
+  // Secrets: SUPABASE_SERVICE_KEY and RESEND_API_KEY. Never put them in this file; set them with:
   //   wrangler secret put SUPABASE_SERVICE_KEY   (or Cloudflare dashboard > Variables and Secrets > Secret)
   // Route (Phase 0): portal.traumaresponsive-trainingsolutions.com/api/*
   // is attached to this Worker in the Cloudflare dashboard, so the web app

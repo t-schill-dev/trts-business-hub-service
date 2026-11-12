@@ -11,6 +11,7 @@ beforeAll(async () => {
   db = new PGlite();
   await db.exec(sql('0001_foundation.sql'));
   await db.exec(sql('0002_grants.sql'));
+  await db.exec(sql('0003_admin_console.sql'));
 });
 
 async function org(limit: number) {
@@ -95,5 +96,41 @@ describe('identity rules', () => {
     );
     expect(r.rows.length).toBeGreaterThanOrEqual(4);
     for (const row of r.rows) expect(row.relrowsecurity, row.relname).toBe(true);
+  });
+});
+
+describe('admin console tables (0003)', () => {
+  it('the activity and sign-in logs cannot be changed or deleted', async () => {
+    await db.query(`insert into portal.activity_log (event) values ('test_event')`);
+    await expect(db.query(`update portal.activity_log set event = 'x'`)).rejects.toThrow(/append_only/);
+    await expect(db.query(`delete from portal.activity_log`)).rejects.toThrow(/append_only/);
+    const a = await db.query<{ id: string }>(`insert into portal.admins (email) values ('log@i.test') returning id`);
+    await db.query(`insert into portal.sign_in_log (admin_id, event) values ($1, 'signed_in')`, [a.rows[0]!.id]);
+    await expect(db.query(`delete from portal.sign_in_log`)).rejects.toThrow(/append_only/);
+  });
+
+  it('a project approver must belong to the same organization', async () => {
+    const o1 = await org(3);
+    const o2 = await org(3);
+    const p2 = await db.query<{ id: string }>(
+      `insert into portal.people (organization_id, email) values ($1, 'outsider@h.test') returning id`,
+      [o2],
+    );
+    await expect(
+      db.query(`insert into portal.projects (organization_id, name, approver_person_id) values ($1, 'P', $2)`, [
+        o1,
+        p2.rows[0]!.id,
+      ]),
+    ).rejects.toThrow();
+  });
+
+  it('only the service role may run the portal functions', async () => {
+    await db.exec(`create role someone_else`);
+    const r = await db.query<{ fn: string; allowed: boolean }>(
+      `select p.proname as fn, has_function_privilege('someone_else', p.oid, 'execute') as allowed
+         from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'portal'`,
+    );
+    expect(r.rows.length).toBeGreaterThan(10);
+    for (const row of r.rows) expect(row.allowed, row.fn).toBe(false);
   });
 });
