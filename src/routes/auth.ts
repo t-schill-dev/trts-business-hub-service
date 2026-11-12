@@ -7,8 +7,8 @@ import {
 } from '../lib/cookies';
 
 import { DAILY_CODE_CAP } from '../policy';
+import { requestCodeRequest, verifyCodeRequest } from '../contract';
 
-const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}$/;
 const NEUTRAL = {
   message: 'If this email has access, a code is on its way.',
 };
@@ -21,9 +21,9 @@ export const authRoutes = new Hono<AppEnv>();
  */
 authRoutes.post('/request-code', async (c) => {
   const { auth, directory, now } = c.get('deps');
-  const body = await c.req.json().catch(() => null);
-  const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
-  if (!EMAIL.test(email)) return c.json({ error: 'invalid_email' }, 400);
+  const parsed = requestCodeRequest.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'invalid_email' }, 400);
+  const { email } = parsed.data;
 
   try {
     const person = await directory.findActivePersonByEmail(email);
@@ -53,12 +53,9 @@ authRoutes.post('/request-code', async (c) => {
 
 authRoutes.post('/verify-code', async (c) => {
   const { auth, directory } = c.get('deps');
-  const body = await c.req.json().catch(() => null);
-  const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
-  const code = typeof body?.code === 'string' ? body.code.trim() : '';
-  if (!EMAIL.test(email) || !/^\d{6}$/.test(code)) {
-    return c.json({ error: 'invalid_code' }, 400);
-  }
+  const parsed = verifyCodeRequest.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'invalid_code' }, 400);
+  const { email, code } = parsed.data;
 
   const tokens = await auth.verifyCode(email, code);
   if (!tokens) return c.json({ error: 'invalid_code' }, 401);
