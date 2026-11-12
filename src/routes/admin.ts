@@ -2,7 +2,8 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../app';
 import { requireAal2, requireAdmin } from '../middleware';
 import { setSessionCookies } from '../lib/cookies';
-import { verifyAuthenticatorRequest } from '../contract';
+import { authenticatorEnrollResponse, authenticatorStatusResponse, verifyAuthenticatorRequest } from '../contract';
+import { checked } from '../lib/validate';
 
 export const adminRoutes = new Hono<AppEnv>();
 adminRoutes.use('*', requireAdmin);
@@ -10,7 +11,7 @@ adminRoutes.use('*', requireAdmin);
 /** Where is this admin with the authenticator step? */
 adminRoutes.get('/mfa', async (c) => {
   const factor = await c.get('deps').auth.getVerifiedTotpFactor(c.get('accessToken'));
-  return c.json({ enrolled: factor !== null, secondStepDone: c.get('session').aal === 'aal2' });
+  return c.json(checked(authenticatorStatusResponse, { enrolled: factor !== null, secondStepDone: c.get('session').aal === 'aal2' }));
 });
 
 /** First-time setup: returns the QR code to scan. Refused once a factor is confirmed. */
@@ -21,7 +22,7 @@ adminRoutes.post('/mfa/enroll', async (c) => {
     return c.json({ error: 'already_enrolled' }, 409);
   }
   const enrollment = await auth.enrollTotp(token);
-  return c.json(enrollment);
+  return c.json(checked(authenticatorEnrollResponse, enrollment));
 });
 
 /**

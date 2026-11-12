@@ -82,6 +82,15 @@ export const verifyCodeRequest = z.object({ email, code: totpCode });
 /** POST /admin/mfa/verify. factorId only while setting up the authenticator. */
 export const verifyAuthenticatorRequest = z.object({ code: totpCode, factorId: z.string().max(100).optional() });
 
+/** GET /admin/mfa */
+export const authenticatorStatusResponse = z.object({ enrolled: z.boolean(), secondStepDone: z.boolean() });
+/** POST /admin/mfa/enroll. qrCode is a data: URL image. */
+export const authenticatorEnrollResponse = z.object({
+  factorId: z.string(),
+  qrCode: z.string().startsWith('data:'),
+  secret: z.string(),
+});
+
 /** GET /me */
 export const meResponse = z.discriminatedUnion('role', [
   z.object({ role: z.literal('admin'), email: z.string(), needsSecondStep: z.boolean() }),
