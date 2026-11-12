@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest';
+import { alice, setCookies, setup } from './helpers';
+
+describe('health', () => {
+  it('answers ok and is marked noindex / no-store', async () => {
+    const { call } = setup();
+    const res = await call('/api/health');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-robots-tag')).toContain('noindex');
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+});
+
+describe('request-code', () => {
+  it('gives the same neutral answer for unknown emails and sends nothing', async () => {
+    const { post, auth, directory } = setup();
+    directory.people.push({ ...alice });
+
+    const unknown = await post('/api/auth/request-code', { email: 'nobody@example.test' });
+    const known = await post('/api/auth/request-code', { email: alice.email });
+
+    expect(unknown.status).toBe(202);
+    expect(known.status).toBe(202);
+    expect(await unknown.json()).toEqual(await known.json());
+    expect(auth.sent).toEqual([alice.email]);
+  });
+
+  it('does not send a code to a removed person', async () => {
+    const { post, auth, directory } = setup();
+    directory.people.push({ ...alice });
+    directory.inactive.add(alice.id);
+    const res = await post('/api/auth/request-code', { email: alice.email });
+    expect(res.status).toBe(202);
+    expect(auth.sent).toEqual([]);
+  });
+
+  it('caps code requests at 10 a day, logs the refusal, and resets next day', async () => {
+    const { post, auth, directory, advance } = setup();
+    directory.people.push({ ...alice });
+    for (let i = 0; i < 12; i++) {
+      const res = await post('/api/auth/request-code', { email: alice.email });
+      expect(res.status).toBe(202); // always neutral
+    }
+    expect(auth.sent.length).toBe(10);
+    expect(directory.logs.filter((l) => l.event === 'code_requested').length).toBe(10);
+    expect(directory.logs.filter((l) => l.event === 'code_refused_cap').length).toBe(2);
+
+    advance(24 * 60 * 60 * 1000);
+    await post('/api/auth/request-code', { email: alice.email });
+    expect(auth.sent.length).toBe(11);
+  });
+
+  it('rejects malformed emails and non-JSON writes', async () => {
+    const { post, call } = setup();
+    expect((await post('/api/auth/request-code', { email: 'not-an-email' })).status).toBe(400);
+    const form = await call('/api/auth/request-code', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'email=a@b.test',
+    });
+    expect(form.status).toBe(415);
+  });
+});
+
+describe('verify-code', () => {
+  it('signs in with a correct code, sets httpOnly cookies, links the user, logs it', async () => {
+    const { post, auth, directory } = setup();
+    directory.people.push({ ...alice });
+    auth.codes.set(alice.email, '123456');
+
+    const res = await post('/api/auth/verify-code', { email: alice.email, code: '123456' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ role: 'client' });
+
+    const cookies = setCookies(res);
+    expect(cookies.some((c) => c.startsWith('trts_session=') && /HttpOnly/i.test(c))).toBe(true);
+    expect(cookies.every((c) => /SameSite=Strict/i.test(c))).toBe(true);
+    expect(cookies.every((c) => /Max-Age=1800/i.test(c))).toBe(true);
+    expect(directory.people[0]!.authUserId).toBe(`user-${alice.email}`);
+    expect(directory.logs.at(-1)!.event).toBe('signed_in');
+  });
+
+  it('refuses a wrong code and sets no cookie', async () => {
+    const { post, auth, directory } = setup();
+    directory.people.push({ ...alice });
+    auth.codes.set(alice.email, '123456');
+    const res = await post('/api/auth/verify-code', { email: alice.email, code: '000000' });
+    expect(res.status).toBe(401);
+    expect(setCookies(res)).toEqual([]);
+  });
+
+  it('refuses a correct code for someone who is no longer active', async () => {
+    const { post, auth, directory } = setup();
+    directory.people.push({ ...alice });
+    directory.inactive.add(alice.id);
+    auth.codes.set(alice.email, '123456');
+    const res = await post('/api/auth/verify-code', { email: alice.email, code: '123456' });
+    expect(res.status).toBe(401);
+    expect(setCookies(res)).toEqual([]);
+  });
+
+  it('only accepts 6-digit codes', async () => {
+    const { post } = setup();
+    const res = await post('/api/auth/verify-code', { email: alice.email, code: 'abcdef' });
+    expect(res.status).toBe(400);
+  });
+});
+
+describe('sign-out', () => {
+  it('clears both cookies', async () => {
+    const { post } = setup();
+    const res = await post('/api/auth/sign-out', {});
+    expect(res.status).toBe(200);
+    const cookies = setCookies(res).join(' ');
+    expect(cookies).toContain('trts_session=;');
+    expect(cookies).toContain('trts_refresh=;');
+  });
+});
