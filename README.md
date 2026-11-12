@@ -37,8 +37,9 @@ cp .dev.vars.example .dev.vars   # fill in the UAT Supabase values
 npm run dev
 ```
 
-Secrets are never committed. Production and UAT use `wrangler secret put` for
-`SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_KEY`.
+`SUPABASE_URL` and `SUPABASE_ANON_KEY` are public values and live in
+`wrangler.jsonc`. The only secret is `SUPABASE_SERVICE_KEY`: it is never
+committed and is set with `wrangler secret put` or in the Cloudflare dashboard.
 
 ## Not built yet (on purpose)
 
