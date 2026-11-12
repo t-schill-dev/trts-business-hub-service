@@ -3,10 +3,10 @@
 // is sent:
 //   {displayName}       the invited person's name
 //   {organizationName}  the client
-//   {portalUrl}         PORTAL_URL from wrangler.jsonc
-//   {ownerName} {ownerFirstName} {ownerTitle}   from config/site.json
-//   {replyTime}         "3 business days", from config/site.json
-//   {brandName}         from config/site.json
+//   {ownerName} {ownerTitle} {contactEmail} {brandName}   from config/site.json
+// The portal address is not written in the text: the button links to it
+// (PORTAL_URL from wrangler.jsonc), and the plain-text version prints it
+// beside the button label.
 
 export const WELCOME_COPY = {
   subject: 'Your project space is ready',
@@ -16,19 +16,16 @@ export const WELCOME_COPY = {
   sections: [
     {
       heading: 'How to sign in',
-      body: "Go to {portalUrl}, enter this email address, and we'll send you a 6-digit code. There is no password to remember.",
+      body: "Use this email address to sign in. Select Go to the portal below, enter this address, and we'll send you a 6-digit code. There is no password to remember.",
     },
     {
       heading: 'What happens next',
-      body: 'When you sign in, you will see your first step. The portal shows one next step at a time, and says clearly when something happens outside the portal.',
+      body: 'When you sign in, you will see where your project stands and what we need from you. The work is set out as a short list of steps, and the portal shows you one step at a time, so you always know what to do next. When a step happens outside the portal, such as signing the agreement or paying an invoice, the portal says so and gives you the link. Once a step is done, the next one appears.',
     },
     {
       heading: 'Who to contact',
-      body: '{ownerName}, {ownerTitle}. Send your questions through the portal.',
-    },
-    {
-      heading: 'How quickly you hear back',
-      body: '{ownerFirstName} replies within {replyTime}.',
+      body: '{ownerName}, {ownerTitle}. Send your questions through the portal, or email {contactEmail}.',
+      email: '{contactEmail}',
     },
   ],
   button: 'Go to the portal',

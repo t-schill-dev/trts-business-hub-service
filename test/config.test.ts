@@ -14,7 +14,7 @@ describe('config', () => {
   it('reads and tidies the Worker variables and site details', () => {
     const cfg = loadConfig({ ...testEnv, PORTAL_URL: 'https://portal.example.test/' }, testSite);
     expect(cfg.portalUrl).toBe('https://portal.example.test');
-    expect(cfg.replyBusinessDays).toBe(2);
+    expect(cfg.contactEmail).toBe('hello@studio.example');
     expect(cfg.environment).toBe('local');
   });
 
@@ -26,7 +26,7 @@ describe('config', () => {
   it('refuses a missing value, naming it', () => {
     expect(() => loadConfig({ ...testEnv, MAIL_FROM: ' ' }, testSite)).toThrow(new ConfigError('MAIL_FROM'));
     expect(() => loadConfig(testEnv, { ...testSite, ownerName: '' })).toThrow(new ConfigError('site.json ownerName'));
-    expect(() => loadConfig(testEnv, { ...testSite, replyBusinessDays: 'three' })).toThrow(ConfigError);
+    expect(() => loadConfig(testEnv, { ...testSite, contactEmail: 'not an email' })).toThrow(new ConfigError('site.json contactEmail'));
   });
 
   it('allows http addresses only on local', () => {

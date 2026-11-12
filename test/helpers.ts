@@ -133,7 +133,7 @@ const noDb: Db = {
 };
 
 /** Business details for tests (same shape as config/site.json). */
-export const testSite = { brandName: 'Example Studio', ownerName: 'Robin Vale', ownerTitle: 'Founder', replyBusinessDays: 2 };
+export const testSite = { brandName: 'Example Studio', ownerName: 'Robin Vale', ownerTitle: 'Founder', contactEmail: 'hello@studio.example' };
 
 /** Worker variables for tests (same names as wrangler.jsonc "vars"). */
 export const testEnv: Bindings = {
