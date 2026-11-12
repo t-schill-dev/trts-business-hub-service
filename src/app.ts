@@ -6,6 +6,7 @@ import type { VerifyToken } from './lib/tokens';
 import { requireJsonForWrites, requireSession, securityHeaders } from './middleware';
 import { authRoutes } from './routes/auth';
 import { meRoutes } from './routes/me';
+import { adminRoutes } from './routes/admin';
 
 /** Everything the API needs from the outside world, so tests can replace it. */
 export interface Deps {
@@ -34,6 +35,7 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
   const protectedApi = new Hono<AppEnv>();
   protectedApi.use('*', requireSession);
   protectedApi.route('/me', meRoutes);
+  protectedApi.route('/admin', adminRoutes);
   app.route('/api', protectedApi);
 
   app.notFound((c) => c.json({ error: 'not_found' }, 404));
