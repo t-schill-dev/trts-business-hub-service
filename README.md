@@ -61,3 +61,9 @@ committed and is set with `wrangler secret put` or in the Cloudflare dashboard.
 
 - `keep-awake.yml`: one small request a day so the Free Supabase project is not paused after 7 idle days.
 - `nightly-backup.yml`: dumps the `portal` and `auth` schemas, encrypts the file and keeps it as a private artifact for 30 days. Needs two repository secrets: `SUPABASE_DB_URL` (the "Session pooler" connection string from Supabase, Connect) and `BACKUP_PASSPHRASE` (a long random phrase kept in a password manager; without it a backup cannot be opened). Restore by decrypting with `gpg` and running the file with `psql`.
+
+## Known gaps (written down on purpose)
+
+- **Idle timeout on the server.** The 30-minute sign-out is enforced by the sliding session cookie and by the web app. Supabase enforces an inactivity timeout on its own side only on the Pro plan. On Free, someone who copied the refresh token could keep a session alive beyond 30 minutes of inactivity. Decision pending: Pro at go-live (plan item D1).
+- **Direct Supabase requests.** Someone with the public key can ask Supabase directly for a sign-in code for an invited address. Only invited addresses get one, and Supabase's own limits apply (20 emails an hour, one code per address a minute). The portal's stricter cap of 10 codes per person per day applies only to requests made through the portal. A Send Email hook would close this; parked until Phase 8.
+- **Sign-in log.** The log records sign-ins made through the portal. Sign-ins made directly against Supabase are not logged; an access-token hook could add them but would also fire on every token refresh and could lock everyone out if it failed, so it is not built.
