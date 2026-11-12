@@ -1,10 +1,12 @@
 import { Hono, type Context } from 'hono';
+import type { z } from 'zod';
 import type { AppEnv } from '../app';
 import { requireAal2, requireAdmin } from '../middleware';
 import { setSessionCookies } from '../lib/cookies';
 import { DbError } from '../lib/db';
-import * as v from '../lib/validate';
-import { MAX_CONTACTS, RESEND_WAIT_MS } from '../policy';
+import { checked, ContractError, InvalidInput, parse } from '../lib/validate';
+import * as api from '../contract';
+import { RESEND_WAIT_MS } from '../policy';
 
 // Admin console (Phase 2): clients, Add client wizard, invitations, people,
 // approver, people limit, private notes, default onboarding steps.
@@ -36,14 +38,26 @@ function handle(fn: (c: Ctx) => Promise<Response>) {
     try {
       return await fn(c);
     } catch (err) {
-      if (err instanceof v.InvalidInput) return c.json({ error: 'invalid_input', field: err.field }, 400);
+      if (err instanceof InvalidInput) return c.json({ error: 'invalid_input', field: err.field }, 400);
       if (err instanceof DbError) return c.json({ error: err.reason }, STATUS[err.reason] ?? 400);
+      if (err instanceof ContractError) {
+        // Field path only, never the data.
+        console.error('response contract:', c.req.routePath, err.field);
+        return c.json({ error: 'server_error' }, 500);
+      }
       throw err;
     }
   };
 }
 
-const body = async (c: Ctx) => v.obj(await c.req.json().catch(() => null));
+/** Parse the JSON body with a contract schema. A missing or broken body counts as invalid. */
+const body = async <S extends z.ZodType>(c: Ctx, schema: S): Promise<z.output<S>> =>
+  parse(schema, await c.req.json().catch(() => null));
+/** Parse the :id in the path. */
+const pathId = (c: Ctx) => parse(api.id, c.req.param('id'), 'id');
+/** Send a response after checking it against its contract schema. */
+const send = <S extends z.ZodType>(c: Ctx, schema: S, data: unknown, status: 200 | 201 = 200) =>
+  c.json(checked(schema, data) as object, status);
 const adminId = (c: Ctx) => c.get('admin')!.id;
 const nowIso = (c: Ctx) => c.get('deps').now().toISOString();
 
@@ -74,7 +88,7 @@ interface InviteTarget {
   lastInvitedAt: string | null;
 }
 
-type InviteResult = { personId: string; result: 'sent' | 'too_soon' | 'failed' };
+type InviteResult = api.InviteResult;
 
 /**
  * For each person: create their sign-in account (no self sign-up), send the
@@ -115,17 +129,17 @@ adminConsoleRoutes.get(
   '/clients',
   handle(async (c) => {
     const clients = await c.get('deps').db.rpc('admin_list_clients', { now: nowIso(c) });
-    return c.json({ clients });
+    return send(c, api.listClientsResponse, { clients });
   }),
 );
 
 adminConsoleRoutes.get(
   '/clients/:id',
   handle(async (c) => {
-    const organizationId = v.uuid(c.req.param('id'), 'id');
+    const organizationId = pathId(c);
     const client = await c.get('deps').db.rpc('admin_get_client', { organizationId, now: nowIso(c) });
     if (!client) return c.json({ error: 'not_found' }, 404);
-    return c.json(client);
+    return send(c, api.clientPageResponse, client);
   }),
 );
 
@@ -133,62 +147,40 @@ adminConsoleRoutes.get(
 adminConsoleRoutes.post(
   '/clients',
   handle(async (c) => {
-    const b = await body(c);
-    const org = v.obj(b.organization, 'organization');
-    const project = v.obj(b.project, 'project');
-    const peopleLimit = org.peopleLimit === undefined ? 3 : v.int(org.peopleLimit, 'organization.peopleLimit', 1, 50);
-    const name = v.text(org.name, 'organization.name', 200, { required: true });
-    const projectName = v.text(project.name, 'project.name', 200, { required: true });
-
-    if (!Array.isArray(b.contacts) || b.contacts.length === 0 || b.contacts.length > MAX_CONTACTS) {
-      throw new v.InvalidInput('contacts');
-    }
-    const contacts = b.contacts.map((raw, i) => {
-      const ct = v.obj(raw, `contacts[${i}]`);
-      return {
-        displayName: v.text(ct.displayName, `contacts[${i}].displayName`, 120, { required: true }),
-        email: v.email(ct.email, `contacts[${i}].email`),
-      };
-    });
-    if (new Set(contacts.map((x) => x.email)).size !== contacts.length) throw new v.InvalidInput('contacts');
-    if (contacts.length > peopleLimit) return c.json({ error: 'people_limit' }, 409);
-    const approverIndex = v.int(b.approverIndex, 'approverIndex', 0, contacts.length - 1);
-
-    const links = b.links === undefined ? {} : v.obj(b.links, 'links');
-    const slotLinks: Record<string, string | null> = {};
-    for (const slot of v.LINK_SLOTS) slotLinks[slot] = v.httpsLink(links[slot], `links.${slot}`);
-    const steps = v.steps(b.steps).map((s) => ({
+    const b = await body(c, api.createClientRequest);
+    if (b.contacts.length > b.organization.peopleLimit) return c.json({ error: 'people_limit' }, 409);
+    // A step without its own link takes the link entered for its slot.
+    const steps = b.steps.map((s) => ({
       ...s,
-      link: s.link ?? (s.linkSlot ? slotLinks[s.linkSlot] ?? null : null),
+      link: s.link ?? (s.linkSlot ? (b.links[s.linkSlot] ?? null) : null),
     }));
-    const send = b.send === true;
 
     const { db, mailer } = c.get('deps');
     const created = await db.rpc<{ organizationId: string; projectId: string }>('admin_create_client', {
       adminId: adminId(c),
-      organization: { name, peopleLimit },
-      project: { name: projectName },
-      contacts,
-      approverIndex,
+      organization: b.organization,
+      project: b.project,
+      contacts: b.contacts,
+      approverIndex: b.approverIndex,
       steps,
     });
 
-    if (!send) return c.json({ ...created, status: 'draft' }, 201);
-    if (!mailer) return c.json({ ...created, status: 'draft', invitationError: 'email_not_configured' }, 201);
+    const r = api.createClientResponse;
+    if (!b.send) return send(c, r, { ...created, status: 'draft' }, 201);
+    if (!mailer) return send(c, r, { ...created, status: 'draft', invitationError: 'email_not_configured' }, 201);
     const targets = await db.rpc<InviteTarget[]>('admin_invite_targets', { organizationId: created.organizationId });
     const invitations = await invite(c, targets);
-    return c.json({ ...created, status: 'active', invitations }, 201);
+    return send(c, r, { ...created, status: 'active', invitations }, 201);
   }),
 );
 
 adminConsoleRoutes.patch(
   '/clients/:id',
   handle(async (c) => {
-    const organizationId = v.uuid(c.req.param('id'), 'id');
-    const b = await body(c);
-    const name = v.text(b.name, 'name', 200, { required: true });
+    const organizationId = pathId(c);
+    const { name } = await body(c, api.renameClientRequest);
     await c.get('deps').db.rpc('admin_update_client', { adminId: adminId(c), organizationId, name });
-    return c.json({ ok: true });
+    return send(c, api.okResponse, { ok: true });
   }),
 );
 
@@ -196,45 +188,47 @@ adminConsoleRoutes.patch(
 adminConsoleRoutes.post(
   '/clients/:id/invitations',
   handle(async (c) => {
-    const organizationId = v.uuid(c.req.param('id'), 'id');
+    const organizationId = pathId(c);
+    await body(c, api.emptyRequest);
     if (!c.get('deps').mailer) return c.json({ error: 'email_not_configured' }, 503);
     const targets = await c.get('deps').db.rpc<InviteTarget[]>('admin_invite_targets', { organizationId });
-    return c.json({ invitations: await invite(c, targets) });
+    return send(c, api.invitationsResponse, { invitations: await invite(c, targets) });
   }),
 );
 
 adminConsoleRoutes.post(
   '/clients/:id/people',
   handle(async (c) => {
-    const organizationId = v.uuid(c.req.param('id'), 'id');
-    const b = await body(c);
-    const displayName = v.text(b.displayName, 'displayName', 120, { required: true });
-    const emailAddr = v.email(b.email);
+    const organizationId = pathId(c);
+    const b = await body(c, api.addPersonRequest);
     const { db, mailer } = c.get('deps');
     const { personId } = await db.rpc<{ personId: string }>('admin_add_person', {
       adminId: adminId(c),
       organizationId,
-      displayName,
-      email: emailAddr,
+      displayName: b.displayName,
+      email: b.email,
     });
-    if (b.sendInvitation !== true) return c.json({ personId }, 201);
-    if (!mailer) return c.json({ personId, invitationError: 'email_not_configured' }, 201);
+    const r = api.addPersonResponse;
+    if (!b.sendInvitation) return send(c, r, { personId }, 201);
+    if (!mailer) return send(c, r, { personId, invitationError: 'email_not_configured' }, 201);
     const targets = await db.rpc<InviteTarget[]>('admin_invite_targets', { personId });
     const [invitation] = await invite(c, targets);
-    return c.json({ personId, invitation }, 201);
+    return send(c, r, { personId, invitation }, 201);
   }),
 );
 
 adminConsoleRoutes.post(
   '/clients/:id/people-limit',
   handle(async (c) => {
-    const organizationId = v.uuid(c.req.param('id'), 'id');
-    const b = await body(c);
-    const peopleLimit = v.int(b.peopleLimit, 'peopleLimit', 1, 50);
-    const code = v.totpCode(b.totpCode);
-    if (!(await confirmAuthenticator(c, code))) return c.json({ error: 'authenticator_code_wrong' }, 401);
-    await c.get('deps').db.rpc('admin_set_people_limit', { adminId: adminId(c), organizationId, peopleLimit });
-    return c.json({ ok: true });
+    const organizationId = pathId(c);
+    const b = await body(c, api.setPeopleLimitRequest);
+    if (!(await confirmAuthenticator(c, b.totpCode))) return c.json({ error: 'authenticator_code_wrong' }, 401);
+    await c.get('deps').db.rpc('admin_set_people_limit', {
+      adminId: adminId(c),
+      organizationId,
+      peopleLimit: b.peopleLimit,
+    });
+    return send(c, api.okResponse, { ok: true });
   }),
 );
 
@@ -244,14 +238,15 @@ adminConsoleRoutes.post(
 adminConsoleRoutes.post(
   '/people/:id/invitation',
   handle(async (c) => {
-    const personId = v.uuid(c.req.param('id'), 'id');
+    const personId = pathId(c);
+    await body(c, api.emptyRequest);
     if (!c.get('deps').mailer) return c.json({ error: 'email_not_configured' }, 503);
     const targets = await c.get('deps').db.rpc<InviteTarget[]>('admin_invite_targets', { personId });
     if (targets.length === 0) return c.json({ error: 'not_found' }, 404);
     const [invitation] = await invite(c, targets);
     if (invitation!.result === 'too_soon') return c.json({ error: 'too_soon' }, 429);
     if (invitation!.result === 'failed') return c.json({ error: 'email_failed' }, 502);
-    return c.json({ invitation });
+    return send(c, api.resendInvitationResponse, { invitation });
   }),
 );
 
@@ -259,10 +254,9 @@ adminConsoleRoutes.post(
 adminConsoleRoutes.post(
   '/people/:id/remove',
   handle(async (c) => {
-    const personId = v.uuid(c.req.param('id'), 'id');
-    const b = await body(c);
-    const code = v.totpCode(b.totpCode);
-    if (!(await confirmAuthenticator(c, code))) return c.json({ error: 'authenticator_code_wrong' }, 401);
+    const personId = pathId(c);
+    const b = await body(c, api.removePersonRequest);
+    if (!(await confirmAuthenticator(c, b.totpCode))) return c.json({ error: 'authenticator_code_wrong' }, 401);
     const { db, auth } = c.get('deps');
     const { authUserId } = await db.rpc<{ authUserId: string | null }>('admin_remove_person', {
       adminId: adminId(c),
@@ -277,7 +271,7 @@ adminConsoleRoutes.post(
         signedOut = false;
       }
     }
-    return c.json({ ok: true, signedOut });
+    return send(c, api.removePersonResponse, { ok: true, signedOut });
   }),
 );
 
@@ -286,13 +280,11 @@ adminConsoleRoutes.post(
 adminConsoleRoutes.post(
   '/projects/:id/approver',
   handle(async (c) => {
-    const projectId = v.uuid(c.req.param('id'), 'id');
-    const b = await body(c);
-    const personId = v.uuid(b.personId, 'personId');
-    const code = v.totpCode(b.totpCode);
-    if (!(await confirmAuthenticator(c, code))) return c.json({ error: 'authenticator_code_wrong' }, 401);
-    await c.get('deps').db.rpc('admin_set_approver', { adminId: adminId(c), projectId, personId });
-    return c.json({ ok: true });
+    const projectId = pathId(c);
+    const b = await body(c, api.setApproverRequest);
+    if (!(await confirmAuthenticator(c, b.totpCode))) return c.json({ error: 'authenticator_code_wrong' }, 401);
+    await c.get('deps').db.rpc('admin_set_approver', { adminId: adminId(c), projectId, personId: b.personId });
+    return send(c, api.okResponse, { ok: true });
   }),
 );
 
@@ -301,31 +293,29 @@ adminConsoleRoutes.post(
 adminConsoleRoutes.post(
   '/clients/:id/notes',
   handle(async (c) => {
-    const organizationId = v.uuid(c.req.param('id'), 'id');
-    const b = await body(c);
-    const text = v.text(b.body, 'body', 10000, { required: true });
-    const r = await c.get('deps').db.rpc('admin_add_note', { adminId: adminId(c), organizationId, body: text });
-    return c.json(r, 201);
+    const organizationId = pathId(c);
+    const b = await body(c, api.noteRequest);
+    const r = await c.get('deps').db.rpc('admin_add_note', { adminId: adminId(c), organizationId, body: b.body });
+    return send(c, api.addNoteResponse, r, 201);
   }),
 );
 
 adminConsoleRoutes.patch(
   '/notes/:id',
   handle(async (c) => {
-    const noteId = v.uuid(c.req.param('id'), 'id');
-    const b = await body(c);
-    const text = v.text(b.body, 'body', 10000, { required: true });
-    await c.get('deps').db.rpc('admin_update_note', { adminId: adminId(c), noteId, body: text });
-    return c.json({ ok: true });
+    const noteId = pathId(c);
+    const b = await body(c, api.noteRequest);
+    await c.get('deps').db.rpc('admin_update_note', { adminId: adminId(c), noteId, body: b.body });
+    return send(c, api.okResponse, { ok: true });
   }),
 );
 
 adminConsoleRoutes.delete(
   '/notes/:id',
   handle(async (c) => {
-    const noteId = v.uuid(c.req.param('id'), 'id');
+    const noteId = pathId(c);
     await c.get('deps').db.rpc('admin_delete_note', { adminId: adminId(c), noteId });
-    return c.json({ ok: true });
+    return send(c, api.okResponse, { ok: true });
   }),
 );
 
@@ -336,16 +326,15 @@ adminConsoleRoutes.get(
   handle(async (c) => {
     const t = await c.get('deps').db.rpc('admin_get_default_template', { stage: 'onboarding' });
     if (!t) return c.json({ error: 'not_found' }, 404);
-    return c.json(t);
+    return send(c, api.defaultStepsResponse, t);
   }),
 );
 
 adminConsoleRoutes.put(
   '/templates/default',
   handle(async (c) => {
-    const b = await body(c);
-    const items = v.steps(b.items, 'items');
+    const { items } = await body(c, api.saveDefaultStepsRequest);
     await c.get('deps').db.rpc('admin_save_default_template', { adminId: adminId(c), stage: 'onboarding', items });
-    return c.json({ ok: true });
+    return send(c, api.okResponse, { ok: true });
   }),
 );

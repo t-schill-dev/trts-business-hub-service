@@ -1,0 +1,323 @@
+// The API contract: the shape of every admin console request and response,
+// defined once with zod.
+//
+// - The API parses each request body with these schemas before anything
+//   reaches the database, and checks each response before it is sent, so the
+//   browser never gets a field that is not listed here.
+// - The web app uses a copy of this file (npm run sync-contract in
+//   trts-client-portal-web) for its types and checks responses with it too.
+//
+// Rules for this file: import nothing but zod, so it can be copied as is.
+// Change a shape here, then run the web app's sync script.
+
+import { z } from 'zod';
+
+// ------------------------------------------------------------------ limits
+
+/** Upper bounds on one Add client request (plan B5). */
+export const MAX_CONTACTS = 20;
+export const MAX_STEPS = 40;
+export const PEOPLE_LIMIT_MIN = 1;
+export const PEOPLE_LIMIT_MAX = 50;
+export const DEFAULT_PEOPLE_LIMIT = 3;
+
+// ------------------------------------------------------------ basic values
+
+export const EMAIL_PATTERN = /^[^\s@]{1,64}@[^\s@]{1,255}$/;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const STEP_TYPES = ['upload_request', 'external_link', 'acknowledge', 'approval', 'info'] as const;
+export const FOR_WHOM = ['client_team', 'approver', 'owner'] as const;
+export const LINK_SLOTS = ['agreement', 'deposit_invoice', 'kickoff'] as const;
+
+export const id = z.string().regex(UUID_PATTERN).transform((s) => s.toLowerCase());
+
+/** Trimmed text, at most `max` characters, never empty. */
+const requiredText = (max: number) => z.string().trim().min(1).max(max);
+/** Trimmed text, at most `max` characters; missing or null becomes ''. */
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullish()
+    .transform((s) => s ?? '');
+
+export const email = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(320)
+  .regex(EMAIL_PATTERN);
+
+/** Only https links (PandaDoc, invoice, Cal.com), no user:password part. Empty means "no link yet". */
+export const httpsLink = optionalText(2000).transform((s, ctx) => {
+  if (!s) return null;
+  let u: URL;
+  try {
+    u = new URL(s);
+  } catch {
+    ctx.addIssue({ code: 'custom', message: 'not a link' });
+    return z.NEVER;
+  }
+  if (u.protocol !== 'https:' || u.username || u.password) {
+    ctx.addIssue({ code: 'custom', message: 'must be https' });
+    return z.NEVER;
+  }
+  return u.toString();
+});
+
+export const totpCode = z.string().trim().regex(/^\d{6}$/);
+
+const peopleLimit = z.number().int().min(PEOPLE_LIMIT_MIN).max(PEOPLE_LIMIT_MAX);
+
+// ---------------------------------------------------------------- sign-in
+// These keep their own error codes (invalid_email, invalid_code) so a refused
+// sign-in never says which part was wrong.
+
+/** POST /auth/request-code */
+export const requestCodeRequest = z.object({ email });
+/** POST /auth/verify-code */
+export const verifyCodeRequest = z.object({ email, code: totpCode });
+/** POST /admin/mfa/verify. factorId only while setting up the authenticator. */
+export const verifyAuthenticatorRequest = z.object({ code: totpCode, factorId: z.string().max(100).optional() });
+
+/** GET /me */
+export const meResponse = z.discriminatedUnion('role', [
+  z.object({ role: z.literal('admin'), email: z.string(), needsSecondStep: z.boolean() }),
+  z.object({ role: z.literal('client'), email: z.string(), displayName: z.string(), isApprover: z.boolean() }),
+]);
+export type Me = z.output<typeof meResponse>;
+
+// ---------------------------------------------------------------- requests
+
+export const stepItem = z.object({
+  type: z.enum(STEP_TYPES),
+  forWhom: z.enum(FOR_WHOM).default('client_team'),
+  title: requiredText(200),
+  body: optionalText(4000),
+  link: httpsLink,
+  linkSlot: z.enum(LINK_SLOTS).nullish().transform((s) => s ?? null),
+});
+
+export const stepList = z.array(stepItem).min(1).max(MAX_STEPS);
+
+export const contact = z.object({
+  displayName: requiredText(120),
+  email,
+});
+
+/** POST /admin/clients (Add client wizard). */
+export const createClientRequest = z
+  .object({
+    organization: z.object({
+      name: requiredText(200),
+      peopleLimit: peopleLimit.default(DEFAULT_PEOPLE_LIMIT),
+    }),
+    project: z.object({ name: requiredText(200) }),
+    contacts: z
+      .array(contact)
+      .min(1)
+      .max(MAX_CONTACTS)
+      .refine((cs) => new Set(cs.map((c) => c.email)).size === cs.length, 'emails must differ'),
+    approverIndex: z.number().int().min(0),
+    links: z
+      .object(Object.fromEntries(LINK_SLOTS.map((s) => [s, httpsLink])) as Record<
+        (typeof LINK_SLOTS)[number],
+        typeof httpsLink
+      >)
+      .partial()
+      .default({}),
+    steps: stepList,
+    send: z.boolean().default(false),
+  })
+  .superRefine((b, ctx) => {
+    if (b.approverIndex >= b.contacts.length) {
+      ctx.addIssue({ code: 'custom', path: ['approverIndex'], message: 'no such contact' });
+    }
+  });
+
+/** PATCH /admin/clients/:id */
+export const renameClientRequest = z.object({ name: requiredText(200) });
+
+/** POST /admin/clients/:id/people */
+export const addPersonRequest = contact.extend({ sendInvitation: z.boolean().default(false) });
+
+/** POST /admin/clients/:id/people-limit (asks for the authenticator code again). */
+export const setPeopleLimitRequest = z.object({ peopleLimit, totpCode });
+
+/** POST /admin/people/:id/remove (asks for the authenticator code again). */
+export const removePersonRequest = z.object({ totpCode });
+
+/** POST /admin/projects/:id/approver (asks for the authenticator code again). */
+export const setApproverRequest = z.object({ personId: id, totpCode });
+
+/** POST /admin/clients/:id/notes and PATCH /admin/notes/:id */
+export const noteRequest = z.object({ body: requiredText(10000) });
+
+/** PUT /admin/templates/default */
+export const saveDefaultStepsRequest = z.object({ items: stepList });
+
+/** For bodies the API ignores (invitations, delete). */
+export const emptyRequest = z.object({});
+
+// --------------------------------------------------------------- responses
+// Timestamps are ISO strings as Postgres writes them. Unknown fields are
+// dropped when a response is checked, so a new database column is never sent
+// by accident.
+
+const timestamp = z.string();
+const ok = z.object({ ok: z.literal(true) });
+
+export const clientStatus = z.enum(['draft', 'active', 'closed']);
+export const projectPhase = z.enum(['onboarding', 'project', 'closed']);
+
+export const step = z.object({
+  id: z.string(),
+  type: z.enum(STEP_TYPES),
+  forWhom: z.enum(FOR_WHOM),
+  title: z.string(),
+  body: z.string(),
+  link: z.string().nullable(),
+  linkSlot: z.enum(LINK_SLOTS).nullable(),
+  sortOrder: z.number(),
+  dueAt: timestamp.nullable(),
+  status: z.enum(['open', 'done', 'skipped']),
+});
+
+export const clientSummary = z.object({
+  id: z.string(),
+  name: z.string(),
+  status: clientStatus,
+  peopleLimit: z.number(),
+  peopleActive: z.number(),
+  notInvited: z.number(),
+  projectId: z.string().nullable(),
+  projectName: z.string().nullable(),
+  phase: projectPhase.nullable(),
+  lastClientSignIn: timestamp.nullable(),
+  codesThisMonth: z.number(),
+  signInsThisMonth: z.number(),
+  openSteps: z.number(),
+  lastActivityAt: timestamp.nullable(),
+  createdAt: timestamp,
+});
+
+export const person = z.object({
+  id: z.string(),
+  email: z.string(),
+  displayName: z.string(),
+  active: z.boolean(),
+  invitedAt: timestamp.nullable(),
+  lastInvitedAt: timestamp.nullable(),
+  inviteCount: z.number(),
+  lastSignInAt: timestamp.nullable(),
+  codesThisMonth: z.number(),
+  codesLastMonth: z.number(),
+  signInsThisMonth: z.number(),
+  signInsLastMonth: z.number(),
+});
+
+export const note = z.object({ id: z.string(), body: z.string(), createdAt: timestamp, updatedAt: timestamp });
+
+export const activityEntry = z.object({
+  event: z.string(),
+  targetType: z.string().nullable(),
+  targetId: z.string().nullable(),
+  details: z.record(z.string(), z.unknown()),
+  at: timestamp,
+});
+
+export const inviteResult = z.object({
+  personId: z.string(),
+  result: z.enum(['sent', 'too_soon', 'failed']),
+});
+
+export const listClientsResponse = z.object({ clients: z.array(clientSummary) });
+
+export const clientPageResponse = z.object({
+  organization: z.object({
+    id: z.string(),
+    name: z.string(),
+    status: clientStatus,
+    peopleLimit: z.number(),
+    createdAt: timestamp,
+  }),
+  projects: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      phase: projectPhase,
+      approverPersonId: z.string().nullable(),
+      includedRounds: z.number(),
+      steps: z.array(step),
+    }),
+  ),
+  people: z.array(person),
+  notes: z.array(note),
+  activity: z.array(activityEntry),
+});
+
+export const createClientResponse = z.object({
+  organizationId: z.string(),
+  projectId: z.string(),
+  status: z.enum(['draft', 'active']),
+  invitations: z.array(inviteResult).optional(),
+  invitationError: z.string().optional(),
+});
+
+export const okResponse = ok;
+export const invitationsResponse = z.object({ invitations: z.array(inviteResult) });
+export const resendInvitationResponse = z.object({ invitation: inviteResult });
+export const addPersonResponse = z.object({
+  personId: z.string(),
+  invitation: inviteResult.optional(),
+  invitationError: z.string().optional(),
+});
+export const removePersonResponse = ok.extend({ signedOut: z.boolean() });
+export const addNoteResponse = z.object({ noteId: z.string() });
+export const defaultStepsResponse = z.object({
+  id: z.string(),
+  name: z.string(),
+  stage: z.string(),
+  updatedAt: timestamp,
+  items: z.array(
+    z.object({
+      type: z.enum(STEP_TYPES),
+      forWhom: z.enum(FOR_WHOM),
+      title: z.string(),
+      body: z.string(),
+      link: z.string().nullable(),
+      linkSlot: z.enum(LINK_SLOTS).nullable(),
+    }),
+  ),
+});
+
+/** Every error answer: a code, and for invalid_input the field that was refused. */
+export const errorResponse = z.object({ error: z.string(), field: z.string().optional() });
+
+// ------------------------------------------------------------------- types
+
+export type StepType = (typeof STEP_TYPES)[number];
+export type ForWhom = (typeof FOR_WHOM)[number];
+export type LinkSlot = (typeof LINK_SLOTS)[number];
+/** What a form sends (before defaults and trimming). */
+export type StepItemInput = z.input<typeof stepItem>;
+/** What the API works with (after defaults and trimming). */
+export type StepItem = z.output<typeof stepItem>;
+export type NewClient = z.input<typeof createClientRequest>;
+export type Step = z.output<typeof step>;
+export type ClientSummary = z.output<typeof clientSummary>;
+export type Person = z.output<typeof person>;
+export type ClientPage = z.output<typeof clientPageResponse>;
+export type InviteResult = z.output<typeof inviteResult>;
+export type CreateClientResult = z.output<typeof createClientResponse>;
+export type DefaultSteps = z.output<typeof defaultStepsResponse>;
+
+/** "contacts[0].email" style name of a refused field, as the API reports it. */
+export function fieldName(path: readonly PropertyKey[]): string {
+  if (path.length === 0) return 'body';
+  return path
+    .map((p, i) => (typeof p === 'number' ? `[${p}]` : i === 0 ? String(p) : `.${String(p)}`))
+    .join('');
+}

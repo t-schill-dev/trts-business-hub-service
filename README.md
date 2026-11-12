@@ -69,6 +69,18 @@ cp .dev.vars.example .dev.vars   # fill in the UAT Supabase values
 npm run dev
 ```
 
+## API contract
+
+`src/contract/index.ts` defines every request and response shape once, with zod.
+
+- Each request body is parsed with its schema before anything reaches the database. A refused value
+  answers `400 { error: 'invalid_input', field: 'contacts[0].email' }`; unknown fields are dropped.
+- Each response is checked against its schema before it is sent. Fields the contract does not list are
+  dropped, so a new database column never reaches the browser by accident. A mismatch is a bug: it
+  answers `500 server_error` and logs the route and field name only.
+- The file imports nothing but zod. The web app keeps a copy (`npm run sync-contract` there) and checks
+  responses with it too. After changing a shape here, run that script in the web repo.
+
 ## Configuration
 
 No address, sender or business name is written in `src/`. There are three places, each for one kind of value:

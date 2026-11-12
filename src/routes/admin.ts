@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../app';
 import { requireAal2, requireAdmin } from '../middleware';
 import { setSessionCookies } from '../lib/cookies';
+import { verifyAuthenticatorRequest } from '../contract';
 
 export const adminRoutes = new Hono<AppEnv>();
 adminRoutes.use('*', requireAdmin);
@@ -30,13 +31,13 @@ adminRoutes.post('/mfa/enroll', async (c) => {
 adminRoutes.post('/mfa/verify', async (c) => {
   const { auth } = c.get('deps');
   const token = c.get('accessToken');
-  const body = await c.req.json().catch(() => null);
-  const code = typeof body?.code === 'string' ? body.code.trim() : '';
-  if (!/^\d{6}$/.test(code)) return c.json({ error: 'invalid_code' }, 400);
+  const parsed = verifyAuthenticatorRequest.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'invalid_code' }, 400);
+  const { code } = parsed.data;
 
   // Prefer the confirmed factor; only fall back to the one just enrolled.
   const confirmed = await auth.getVerifiedTotpFactor(token);
-  const factorId = confirmed ?? (typeof body?.factorId === 'string' ? body.factorId : '');
+  const factorId = confirmed ?? (parsed.data.factorId ?? '');
   if (!factorId) return c.json({ error: 'invalid_code' }, 400);
 
   const tokens = await auth.verifyTotp(token, factorId, code);
