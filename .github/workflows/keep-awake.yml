@@ -22,6 +22,12 @@ jobs:
           url=$(grep -o '"SUPABASE_URL": *"[^"]*"' wrangler.jsonc | cut -d'"' -f4)
           key=$(grep -o '"SUPABASE_ANON_KEY": *"[^"]*"' wrangler.jsonc | cut -d'"' -f4)
           test -n "$url" && test -n "$key"
-          code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 -H "apikey: $key" "$url/rest/v1/")
+          # The new publishable keys may not list the API root, so ask for a table the
+          # public role may not read. The database answers with a permission error
+          # (code 42501), which proves the request reached it. Nothing is read.
+          body=$(curl -sS --max-time 30 -w '\n%{http_code}' -H "apikey: $key" -H "Accept-Profile: portal" "$url/rest/v1/people?select=id&limit=1")
+          code=$(printf '%s' "$body" | tail -n1)
           echo "status $code"
-          test "$code" = "200"
+          printf '%s' "$body" | head -n1 | cut -c1-200
+          if [ "$code" = "200" ] || printf '%s' "$body" | grep -q '42501'; then exit 0; fi
+          exit 1
