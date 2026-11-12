@@ -70,7 +70,23 @@ export const requireSession: MiddlewareHandler<AppEnv> = async (c, next) => {
   }
 
   c.set('session', session);
+  c.set('accessToken', token as string);
   c.set('person', person);
   c.set('admin', admin);
+  await next();
+};
+
+/** Admin-only routes. Clients get 403, whatever they try. */
+export const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (!c.get('admin')) return c.json({ error: 'forbidden' }, 403);
+  await next();
+};
+
+/**
+ * Admin data needs the authenticator step (aal2) as well as the emailed code (R8).
+ * Put this in front of every admin data route.
+ */
+export const requireAal2: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (c.get('session').aal !== 'aal2') return c.json({ error: 'second_step_required' }, 403);
   await next();
 };

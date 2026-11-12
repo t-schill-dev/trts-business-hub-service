@@ -17,6 +17,7 @@ export interface Session {
 
 export interface Variables {
   session: Session;
+  accessToken: string;
   person: PersonRecord | null;
   admin: AdminRecord | null;
 }

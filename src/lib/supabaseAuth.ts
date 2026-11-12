@@ -17,6 +17,20 @@ export interface AuthClient {
   refresh(refreshToken: string): Promise<AuthTokens | null>;
   /** Admin call: end every session of this user (used when access is removed). */
   signOutEverywhere(authUserId: string): Promise<void>;
+  /** The user's confirmed authenticator factor, if they have set one up. */
+  getVerifiedTotpFactor(accessToken: string): Promise<string | null>;
+  /** Start authenticator setup. Clears earlier unfinished setups first. */
+  enrollTotp(accessToken: string): Promise<TotpEnrollment>;
+  /** Check an authenticator code. A correct code returns a new (aal2) session. */
+  verifyTotp(accessToken: string, factorId: string, code: string): Promise<AuthTokens | null>;
+}
+
+export interface TotpEnrollment {
+  factorId: string;
+  /** SVG image as a data: URL, ready for an <img>. */
+  qrCode: string;
+  /** Same secret as text, for typing into an authenticator app by hand. */
+  secret: string;
 }
 
 export class SupabaseAuthClient implements AuthClient {
@@ -81,5 +95,66 @@ export class SupabaseAuthClient implements AuthClient {
       headers: this.headers(this.serviceKey),
     });
     if (!res.ok && res.status !== 404) throw new Error(`sign out failed: ${res.status}`);
+  }
+
+  private userHeaders(accessToken: string) {
+    return { apikey: this.anonKey, Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' };
+  }
+
+  private async factors(accessToken: string) {
+    const res = await fetch(`${this.url}/auth/v1/user`, { headers: this.userHeaders(accessToken) });
+    if (!res.ok) throw new Error(`read factors failed: ${res.status}`);
+    const j = (await res.json()) as {
+      factors?: { id: string; factor_type: string; status: string }[];
+    };
+    return (j.factors ?? []).filter((f) => f.factor_type === 'totp');
+  }
+
+  async getVerifiedTotpFactor(accessToken: string) {
+    const list = await this.factors(accessToken);
+    return list.find((f) => f.status === 'verified')?.id ?? null;
+  }
+
+  async enrollTotp(accessToken: string): Promise<TotpEnrollment> {
+    for (const f of (await this.factors(accessToken)).filter((x) => x.status !== 'verified')) {
+      await fetch(`${this.url}/auth/v1/factors/${encodeURIComponent(f.id)}`, {
+        method: 'DELETE',
+        headers: this.userHeaders(accessToken),
+      });
+    }
+    const res = await fetch(`${this.url}/auth/v1/factors`, {
+      method: 'POST',
+      headers: this.userHeaders(accessToken),
+      body: JSON.stringify({
+        factor_type: 'totp',
+        friendly_name: `admin-${Date.now()}`,
+        issuer: 'Trauma Responsive Training Solutions',
+      }),
+    });
+    if (!res.ok) throw new Error(`enroll failed: ${res.status}`);
+    const j = (await res.json()) as { id: string; totp: { qr_code: string; secret: string } };
+    const qr = j.totp.qr_code;
+    return {
+      factorId: j.id,
+      qrCode: qr.startsWith('data:') ? qr : `data:image/svg+xml;utf8,${encodeURIComponent(qr)}`,
+      secret: j.totp.secret,
+    };
+  }
+
+  async verifyTotp(accessToken: string, factorId: string, code: string) {
+    const id = encodeURIComponent(factorId);
+    const challenge = await fetch(`${this.url}/auth/v1/factors/${id}/challenge`, {
+      method: 'POST',
+      headers: this.userHeaders(accessToken),
+      body: '{}',
+    });
+    if (!challenge.ok) return null;
+    const { id: challengeId } = (await challenge.json()) as { id: string };
+    const res = await fetch(`${this.url}/auth/v1/factors/${id}/verify`, {
+      method: 'POST',
+      headers: this.userHeaders(accessToken),
+      body: JSON.stringify({ challenge_id: challengeId, code }),
+    });
+    return this.tokens(res);
   }
 }
