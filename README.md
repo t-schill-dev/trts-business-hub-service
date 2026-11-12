@@ -56,3 +56,8 @@ committed and is set with `wrangler secret put` or in the Cloudflare dashboard.
 ## Branches
 
 `feature/topic` → PR into `uat` → owner tests → `uat` → `main` only after approval.
+
+## Scheduled jobs (GitHub Actions)
+
+- `keep-awake.yml`: one small request a day so the Free Supabase project is not paused after 7 idle days.
+- `nightly-backup.yml`: dumps the `portal` and `auth` schemas, encrypts the file and keeps it as a private artifact for 30 days. Needs two repository secrets: `SUPABASE_DB_URL` (the "Session pooler" connection string from Supabase, Connect) and `BACKUP_PASSPHRASE` (a long random phrase kept in a password manager; without it a backup cannot be opened). Restore by decrypting with `gpg` and running the file with `psql`.
