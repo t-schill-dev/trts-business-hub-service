@@ -14,6 +14,10 @@ Plan: "Client Portal Plan (Combined, November 2026)", including the addendum "Ar
 | `POST /api/auth/request-code` | Email a 6-digit code to an invited, active person. Same neutral answer for everyone. Max 10 requests per person per day. |
 | `POST /api/auth/verify-code` | Check the code, set httpOnly cookies, record the sign-in |
 | `POST /api/auth/sign-out` | Clear cookies |
+| `GET /api/admin/mfa` | Admin only. Has this admin set up an authenticator, and is the second step done? |
+| `POST /api/admin/mfa/enroll` | Admin only. First-time setup: returns the QR code. Refused (409) once a device is confirmed. |
+| `POST /api/admin/mfa/verify` | Admin only. Checks the 6-digit authenticator code and upgrades the session (aal2). |
+| `GET /api/admin/ping` | Admin at aal2 only. Placeholder showing the gate every admin data route will use. |
 | `GET /api/me` | Who am I (role comes from the database). Admins also get `needsSecondStep` until they pass the authenticator step. |
 
 Every protected request checks: valid session, then the person is still **active** in the database
@@ -43,7 +47,6 @@ committed and is set with `wrangler secret put` or in the Cloudflare dashboard.
 
 ## Not built yet (on purpose)
 
-- Admin authenticator (TOTP) enrollment and verification (Proof-first item).
 - Send Email hook so the 10-a-day cap also covers codes requested straight at Supabase (Proof-first item).
 - Server-side idle timeout beyond the sliding cookie (Supabase Pro setting).
 - Direct database connection through Hyperdrive (Phase 0 check). Until then the API reaches the
