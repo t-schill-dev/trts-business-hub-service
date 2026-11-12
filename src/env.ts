@@ -10,6 +10,11 @@ export interface Bindings {
   PORTAL_URL: string;
   /** Sender of welcome emails, on the domain verified in Resend. */
   MAIL_FROM: string;
+  /**
+   * Cloudflare rate limiter for sign-in requests, per visitor address
+   * (wrangler.jsonc "ratelimits"). Missing in local tests: then no limit.
+   */
+  AUTH_RATE_LIMIT?: RateLimit;
 }
 
 import type { AdminRecord, PersonRecord } from './lib/directory';

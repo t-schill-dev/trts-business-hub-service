@@ -5,7 +5,7 @@ import { DbError, reasonFrom, type Db } from '../src/lib/db';
 const sql = (name: string) =>
   readFileSync(new URL(`../supabase/migrations/${name}`, import.meta.url), 'utf8');
 
-export const MIGRATIONS = ['0001_foundation.sql', '0002_grants.sql', '0003_admin_console.sql'];
+export const MIGRATIONS = ['0001_foundation.sql', '0002_grants.sql', '0003_admin_console.sql', '0004_lock_public_helper.sql'];
 
 export async function freshDatabase() {
   const pg = new PGlite();

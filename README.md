@@ -58,6 +58,7 @@ private notes and the append-only activity log. All admin reads and writes are P
 on an in-memory Postgres. A trigger enforces the people limit with row locking. `anon` and
 `authenticated` have no access (migration 0002); only this API reads and writes through the service key.
 Row-level security is on for every table (default deny). Per-feature policies come with each feature.
+Migration 0004 stops the public API roles running Supabase's `rls_auto_enable()` helper.
 
 ## Run it
 
@@ -139,6 +140,12 @@ A changed setting applies from the next build. `GET /api/health` shows which env
 
 - `keep-awake.yml`: one small request a day so the Free Supabase project is not paused after 7 idle days.
 - `nightly-backup.yml`: dumps the `portal` and `auth` schemas, encrypts the file and keeps it as a private artifact for 30 days. Needs two repository secrets: `SUPABASE_DB_URL` (the "Session pooler" connection string from Supabase, Connect) and `BACKUP_PASSPHRASE` (a long random phrase kept in a password manager; without it a backup cannot be opened). Restore by decrypting with `gpg` and running the file with `psql`.
+
+## Security settings
+
+- **Sign-in rate limit.** Asking for a code and checking a code are limited to 10 requests a minute per visitor address (Cloudflare rate limiter `AUTH_RATE_LIMIT` in every `wrangler.jsonc` block, number in `src/policy.ts`). Over the limit the API answers 429 `too_many_requests`.
+- **Headers.** Every API answer sends HSTS, `nosniff`, `no-referrer`, `no-store` and `noindex` (`src/middleware.ts`).
+- **Dependencies.** CI fails on a high or critical `npm audit` finding in shipped packages; Dependabot opens weekly update PRs to uat.
 
 ## Known gaps (written down on purpose)
 

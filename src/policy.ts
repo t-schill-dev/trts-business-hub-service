@@ -14,3 +14,11 @@ export const IDLE_SECONDS = 30 * 60;
 
 /** Wait between two invitations to the same person (stops accidental double sends). */
 export const RESEND_WAIT_MS = 60_000;
+
+/**
+ * Sign-in requests (ask for a code, check a code) allowed per visitor address
+ * per minute, across all emails. Stops one machine guessing codes or spraying
+ * addresses. The number lives in wrangler.jsonc "ratelimits" (Cloudflare reads
+ * it there); this copy is what the config test checks it against.
+ */
+export const AUTH_REQUESTS_PER_MINUTE = 10;

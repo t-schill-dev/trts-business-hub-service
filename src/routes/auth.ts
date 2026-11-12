@@ -7,6 +7,7 @@ import {
 } from '../lib/cookies';
 
 import { DAILY_CODE_CAP } from '../policy';
+import { limitSignInRequests } from '../middleware';
 import { requestCodeRequest, verifyCodeRequest } from '../contract';
 
 const NEUTRAL = {
@@ -14,6 +15,8 @@ const NEUTRAL = {
 };
 
 export const authRoutes = new Hono<AppEnv>();
+authRoutes.use('/request-code', limitSignInRequests);
+authRoutes.use('/verify-code', limitSignInRequests);
 
 /**
  * Always answers the same way, whether or not the email is invited, so the
