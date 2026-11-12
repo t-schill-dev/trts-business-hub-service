@@ -8,7 +8,6 @@ export interface PersonRecord {
   authUserId: string | null;
   email: string;
   displayName: string;
-  role: 'member' | 'approver';
 }
 
 export interface AdminRecord {
@@ -41,6 +40,8 @@ export interface Directory {
   /** Code requests (allowed or refused) for this subject since `since`. */
   countCodeRequestsSince(subject: Subject, since: Date): Promise<number>;
   log(event: LogEvent, subject: Subject): Promise<void>;
+  /** Is this person the named approver of an open project? */
+  isApprover(personId: string): Promise<boolean>;
 }
 
 /**
@@ -96,20 +97,19 @@ export class SupabaseRestDirectory implements Directory {
       authUserId: (r.auth_user_id as string | null) ?? null,
       email: String(r.email),
       displayName: String(r.display_name ?? ''),
-      role: r.role === 'approver' ? 'approver' : 'member',
     };
   }
 
   async findActivePersonByEmail(email: string) {
     const r = await this.one<Record<string, unknown>>(
-      `people?select=*&active=eq.true&email=eq.${encodeURIComponent(email)}`,
+      `people?select=*&active=eq.true&invited_at=not.is.null&email=eq.${encodeURIComponent(email)}`,
     );
     return r ? this.toPerson(r) : null;
   }
 
   async findActivePersonByAuthUser(authUserId: string) {
     const r = await this.one<Record<string, unknown>>(
-      `people?select=*&active=eq.true&auth_user_id=eq.${encodeURIComponent(authUserId)}`,
+      `people?select=*&active=eq.true&invited_at=not.is.null&auth_user_id=eq.${encodeURIComponent(authUserId)}`,
     );
     return r ? this.toPerson(r) : null;
   }
@@ -155,5 +155,12 @@ export class SupabaseRestDirectory implements Directory {
       admin_id: subject.adminId ?? null,
       organization_id: subject.organizationId ?? null,
     }, { Prefer: 'return=minimal' });
+  }
+
+  async isApprover(personId: string) {
+    const r = await this.one<Record<string, unknown>>(
+      `projects?select=id&phase=neq.closed&approver_person_id=eq.${encodeURIComponent(personId)}`,
+    );
+    return r !== null;
   }
 }

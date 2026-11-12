@@ -7,7 +7,9 @@ import type {
   PersonRecord,
   Subject,
 } from '../src/lib/directory';
-import type { Session } from '../src/env';
+import type { Bindings, Session } from '../src/env';
+import type { Db } from '../src/lib/db';
+import type { Mailer, WelcomeEmail } from '../src/lib/mailer';
 
 export class FakeDirectory implements Directory {
   people: PersonRecord[] = [];
@@ -45,6 +47,10 @@ export class FakeDirectory implements Directory {
   async log(event: LogEvent, subject: Subject) {
     this.logs.push({ event, subject, at: this.clock() });
   }
+  approvers = new Set<string>();
+  async isApprover(personId: string) {
+    return this.approvers.has(personId);
+  }
 }
 
 export class FakeAuth implements AuthClient {
@@ -68,7 +74,14 @@ export class FakeAuth implements AuthClient {
     const email = refreshToken.replace('refresh-', '');
     return this.verifyCode(email, this.codes.get(email) ?? '');
   }
-  async signOutEverywhere() {}
+  users = new Set<string>();
+  async ensureUser(email: string) {
+    this.users.add(email);
+  }
+  signedOut: string[] = [];
+  async signOutEverywhere(authUserId: string) {
+    this.signedOut.push(authUserId);
+  }
 
   /** authUserId -> confirmed factor id */
   verifiedFactors = new Map<string, string>();
@@ -103,19 +116,45 @@ export const verifyToken = async (token: string): Promise<Session | null> => {
   return { authUserId: m[1]!, email: m[2]!, aal: m[3] as 'aal1' | 'aal2' };
 };
 
-export function setup() {
+export class FakeMailer implements Mailer {
+  sent: WelcomeEmail[] = [];
+  failFor = new Set<string>();
+  async sendWelcome(mail: WelcomeEmail) {
+    if (this.failFor.has(mail.to)) throw new Error('resend down');
+    this.sent.push(mail);
+  }
+}
+
+/** Fails loudly if a test reaches the database without asking for one. */
+const noDb: Db = {
+  rpc: async () => {
+    throw new Error('no database in this test');
+  },
+};
+
+/** Worker variables for tests (same names as wrangler.jsonc "vars"). */
+export const testEnv: Bindings = {
+  ENVIRONMENT: 'local',
+  SUPABASE_URL: 'https://example.invalid',
+  SUPABASE_ANON_KEY: 'anon',
+  SUPABASE_SERVICE_KEY: 'service',
+  PORTAL_URL: 'https://portal.example.test',
+  MAIL_FROM: 'Example Studio <noreply@mail.example.test>',
+  BRAND_NAME: 'Example Studio',
+  OWNER_NAME: 'Robin Vale',
+  OWNER_TITLE: 'Founder',
+  REPLY_BUSINESS_DAYS: '2',
+};
+
+export function setup(opts: { db?: Db; mailer?: Mailer | null } = {}) {
   let current = new Date('2026-11-12T15:00:00Z');
   const clock = () => current;
   const directory = new FakeDirectory(clock);
   const auth = new FakeAuth();
-  const deps: Deps = { auth, directory, verifyToken, now: clock };
+  const mailer = opts.mailer === undefined ? new FakeMailer() : opts.mailer;
+  const deps: Deps = { auth, directory, db: opts.db ?? noDb, mailer, verifyToken, now: clock };
   const app = createApp(() => deps);
-  const env = {
-    ENVIRONMENT: 'local',
-    SUPABASE_URL: 'https://example.invalid',
-    SUPABASE_ANON_KEY: 'anon',
-    SUPABASE_SERVICE_KEY: 'service',
-  };
+  const env = testEnv;
   const call = (path: string, init: RequestInit = {}) =>
     app.request(path, init, env);
   const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
@@ -124,11 +163,19 @@ export function setup() {
       headers: { 'Content-Type': 'application/json', ...headers },
       body: JSON.stringify(body),
     });
+  const send = (method: string, path: string, body: unknown, headers: Record<string, string> = {}) =>
+    call(path, {
+      method,
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: method === 'GET' || body === undefined ? undefined : JSON.stringify(body),
+    });
   return {
     directory,
     auth,
+    mailer,
     call,
     post,
+    send,
     advance: (ms: number) => {
       current = new Date(current.getTime() + ms);
     },
@@ -141,7 +188,6 @@ export const alice: PersonRecord = {
   authUserId: null,
   email: 'alice@client-a.example',
   displayName: 'Alice',
-  role: 'approver',
 };
 
 /** Read every Set-Cookie header (Headers.getSetCookie is missing from the Workers typings). */

@@ -20,6 +20,31 @@ Plan: "Client Portal Plan (Combined, November 2026)", including the addendum "Ar
 | `GET /api/admin/ping` | Admin at aal2 only. Placeholder showing the gate every admin data route will use. |
 | `GET /api/me` | Who am I (role comes from the database). Admins also get `needsSecondStep` until they pass the authenticator step. |
 
+### Admin console (Phase 2)
+
+Every route below needs a signed-in admin **and** the authenticator step (aal2). Clients get 403.
+Routes marked 🔐 ask for the authenticator code again (`totpCode` in the body).
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/admin/clients` | All clients: status, people and limit, last client sign-in, codes and sign-ins this month, open steps |
+| `POST /api/admin/clients` | Add client wizard: organization, project, contacts, approver, links, steps. Saves a draft; `send: true` also sends the invitations |
+| `GET /api/admin/clients/:id` | Client page: project and steps, people with sign-in counts (this and last month), notes, last 50 activity rows |
+| `PATCH /api/admin/clients/:id` | Rename |
+| `POST /api/admin/clients/:id/invitations` | Send the invitations not sent yet |
+| `POST /api/admin/clients/:id/people` | Add a person (people limit enforced); `sendInvitation: true` to invite at once |
+| `POST /api/admin/clients/:id/people-limit` 🔐 | Change the people limit (never below the active people) |
+| `POST /api/admin/people/:id/invitation` | Send the welcome email again (once a minute at most) |
+| `POST /api/admin/people/:id/remove` 🔐 | Remove access and end the person's sessions. The approver must be changed first |
+| `POST /api/admin/projects/:id/approver` 🔐 | Change the named approver (same client, active people only) |
+| `POST /api/admin/clients/:id/notes`, `PATCH`/`DELETE /api/admin/notes/:id` | Private notes (never shown to clients, never copied into logs) |
+| `GET`/`PUT /api/admin/templates/default` | The default onboarding step list each new client starts from |
+
+Invitations: the API creates the person's sign-in account (people cannot sign themselves up), sends the
+welcome email through Resend, and only then opens sign-in for that person. A person who was never
+invited cannot get a code. Without the `RESEND_API_KEY` secret the wizard still saves a draft and says
+email is not set up.
+
 Every protected request checks: valid session, then the person is still **active** in the database
 (removing a person takes effect on the next request). The cookie is httpOnly, SameSite=Strict, and
 slides on a 30-minute idle window.
@@ -27,7 +52,10 @@ slides on a 30-minute idle window.
 ## Database
 
 `supabase/migrations/` holds the tables in the `portal` schema: organizations (with `people_limit`),
-people, admins, sign_in_log. A trigger enforces the people limit with row locking. `anon` and
+people, admins, sign_in_log; from 0003 also projects (with the named approver), step templates, steps,
+private notes and the append-only activity log. All admin reads and writes are Postgres functions
+(`portal.admin_*`, one jsonb argument) that only the service role may run; tests run the same functions
+on an in-memory Postgres. A trigger enforces the people limit with row locking. `anon` and
 `authenticated` have no access (migration 0002); only this API reads and writes through the service key.
 Row-level security is on for every table (default deny). Per-feature policies come with each feature.
 
@@ -41,9 +69,27 @@ cp .dev.vars.example .dev.vars   # fill in the UAT Supabase values
 npm run dev
 ```
 
-`SUPABASE_URL` and `SUPABASE_ANON_KEY` are public values and live in
-`wrangler.jsonc`. The only secret is `SUPABASE_SERVICE_KEY`: it is never
-committed and is set with `wrangler secret put` or in the Cloudflare dashboard.
+## Configuration
+
+No address, sender or business name is written in `src/`. There are three places, each for one kind of value:
+
+| Kind | Where | Examples |
+| --- | --- | --- |
+| Deployment config (public) | `wrangler.jsonc` `"vars"`, read and checked by `src/config.ts` | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `PORTAL_URL`, `MAIL_FROM`, `BRAND_NAME`, `OWNER_NAME`, `OWNER_TITLE`, `REPLY_BUSINESS_DAYS` |
+| Secrets | `wrangler secret put` or Cloudflare dashboard, never a file | `SUPABASE_SERVICE_KEY`, `RESEND_API_KEY` |
+| Product rules (same everywhere) | `src/policy.ts` | daily code cap, idle sign-out, invitation wait, request limits |
+
+- To change a value, edit `wrangler.jsonc` and merge; the next deploy applies it. A missing or malformed
+  value makes `src/config.ts` refuse the request and log the variable's name.
+- Local development: `.dev.vars` overrides `wrangler.jsonc` (see `.dev.vars.example`).
+- A second environment (the UAT Supabase project planned for Phase 8): add `"env": { "uat": { "vars": { ... } } }`
+  in `wrangler.jsonc` rather than editing code.
+- GitHub Actions read the same file through `node scripts/wrangler-var.mjs NAME`, so there is no second copy
+  in GitHub variables. Only real secrets (backup) are GitHub secrets.
+- Email wording lives in `src/emails/*.copy.ts` as text blocks with `{placeholders}`; the shared look
+  (layout and brand colours) is `src/emails/layout.ts`. Change the wording there, not in the mailer.
+- `test/config.test.ts` checks that `wrangler.jsonc` has every value and that no address or business name
+  creeps back into `src/`.
 
 ## Not built yet (on purpose)
 
@@ -51,7 +97,7 @@ committed and is set with `wrangler secret put` or in the Cloudflare dashboard.
 - Server-side idle timeout beyond the sliding cookie (Supabase Pro setting).
 - Direct database connection through Hyperdrive (Phase 0 check). Until then the API reaches the
   `portal` schema through Supabase's REST interface with the service key.
-- All feature endpoints (clients, steps, files, deliverables, ...).
+- Client-side steps, files, deliverables and the rest (Phases 3 to 7).
 
 ## Branches
 

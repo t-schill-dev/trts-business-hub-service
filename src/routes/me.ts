@@ -4,7 +4,7 @@ import type { AppEnv } from '../app';
 export const meRoutes = new Hono<AppEnv>();
 
 /** Who am I? Roles come from the database, never from the browser. */
-meRoutes.get('/', (c) => {
+meRoutes.get('/', async (c) => {
   const session = c.get('session');
   const admin = c.get('admin');
   const person = c.get('person');
@@ -21,6 +21,6 @@ meRoutes.get('/', (c) => {
     role: 'client',
     email: person!.email,
     displayName: person!.displayName,
-    isApprover: person!.role === 'approver',
+    isApprover: await c.get('deps').directory.isApprover(person!.id),
   });
 });

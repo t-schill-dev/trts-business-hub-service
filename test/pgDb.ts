@@ -1,0 +1,31 @@
+import { readFileSync } from 'node:fs';
+import { PGlite } from '@electric-sql/pglite';
+import { DbError, reasonFrom, type Db } from '../src/lib/db';
+
+const sql = (name: string) =>
+  readFileSync(new URL(`../supabase/migrations/${name}`, import.meta.url), 'utf8');
+
+export const MIGRATIONS = ['0001_foundation.sql', '0002_grants.sql', '0003_admin_console.sql'];
+
+export async function freshDatabase() {
+  const pg = new PGlite();
+  for (const m of MIGRATIONS) await pg.exec(sql(m));
+  return pg;
+}
+
+/** The same functions production calls through Supabase REST, run on a real Postgres. */
+export class PgDb implements Db {
+  constructor(readonly pg: PGlite) {}
+  async rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
+    if (!/^[a-z_]+$/.test(fn)) throw new Error('bad function name');
+    try {
+      const r = await this.pg.query<{ r: T }>(`select portal.${fn}($1::jsonb) as r`, [JSON.stringify(args)]);
+      return r.rows[0]!.r;
+    } catch (err) {
+      const e = err as { message?: string; code?: string };
+      const reason = reasonFrom(e.message ?? '', e.code);
+      if (reason) throw new DbError(reason);
+      throw err;
+    }
+  }
+}

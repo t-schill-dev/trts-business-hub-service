@@ -1,5 +1,8 @@
 # Copy to .dev.vars for local work. Never commit .dev.vars.
+# Local values override wrangler.jsonc "vars"; anything left out uses those.
 ENVIRONMENT=local
 SUPABASE_URL=https://YOUR-UAT-PROJECT.supabase.co
 SUPABASE_ANON_KEY=
 SUPABASE_SERVICE_KEY=
+RESEND_API_KEY=
+PORTAL_URL=http://localhost:5173

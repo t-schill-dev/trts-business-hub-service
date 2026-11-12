@@ -6,8 +6,7 @@ import {
   setSessionCookies,
 } from '../lib/cookies';
 
-/** Max code requests per person per day (plan R5). */
-export const DAILY_CODE_CAP = 10;
+import { DAILY_CODE_CAP } from '../policy';
 
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}$/;
 const NEUTRAL = {
