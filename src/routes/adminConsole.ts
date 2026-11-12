@@ -4,6 +4,7 @@ import { requireAal2, requireAdmin } from '../middleware';
 import { setSessionCookies } from '../lib/cookies';
 import { DbError } from '../lib/db';
 import * as v from '../lib/validate';
+import { MAX_CONTACTS, RESEND_WAIT_MS } from '../policy';
 
 // Admin console (Phase 2): clients, Add client wizard, invitations, people,
 // approver, people limit, private notes, default onboarding steps.
@@ -20,8 +21,6 @@ adminConsoleRoutes.use('/templates/*', requireAdmin, requireAal2);
 
 type Ctx = Context<AppEnv>;
 
-/** Wait between two invitations to the same person (stops accidental double sends). */
-export const RESEND_WAIT_MS = 60_000;
 
 const STATUS: Record<string, 400 | 404 | 409> = {
   not_found: 404,
@@ -141,7 +140,7 @@ adminConsoleRoutes.post(
     const name = v.text(org.name, 'organization.name', 200, { required: true });
     const projectName = v.text(project.name, 'project.name', 200, { required: true });
 
-    if (!Array.isArray(b.contacts) || b.contacts.length === 0 || b.contacts.length > v.MAX_CONTACTS) {
+    if (!Array.isArray(b.contacts) || b.contacts.length === 0 || b.contacts.length > MAX_CONTACTS) {
       throw new v.InvalidInput('contacts');
     }
     const contacts = b.contacts.map((raw, i) => {

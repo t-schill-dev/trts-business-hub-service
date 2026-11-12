@@ -18,10 +18,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Ask the database API for its description
         run: |
-          # Both values are public and already in wrangler.jsonc.
-          url=$(grep -o '"SUPABASE_URL": *"[^"]*"' wrangler.jsonc | cut -d'"' -f4)
-          key=$(grep -o '"SUPABASE_ANON_KEY": *"[^"]*"' wrangler.jsonc | cut -d'"' -f4)
-          test -n "$url" && test -n "$key"
+          # Both values are public and come from the service's config file, wrangler.jsonc.
+          url=$(node scripts/wrangler-var.mjs SUPABASE_URL)
+          key=$(node scripts/wrangler-var.mjs SUPABASE_ANON_KEY)
           # The new publishable keys may not list the API root, so ask for a table the
           # public role may not read. The database answers with a permission error
           # (code 42501), which proves the request reached it. Nothing is read.

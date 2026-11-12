@@ -2,6 +2,8 @@
 // lengths, allowed values) before anything reaches the database (plan B5).
 // The database repeats the important ones as constraints.
 
+import { MAX_STEPS } from '../policy';
+
 export class InvalidInput extends Error {
   constructor(public readonly field: string) {
     super(`invalid ${field}`);
@@ -16,8 +18,6 @@ export const STEP_TYPES = ['upload_request', 'external_link', 'acknowledge', 'ap
 export const FOR_WHOM = ['client_team', 'approver', 'owner'] as const;
 export const LINK_SLOTS = ['agreement', 'deposit_invoice', 'kickoff'] as const;
 
-export const MAX_CONTACTS = 20;
-export const MAX_STEPS = 40;
 
 type Obj = Record<string, unknown>;
 

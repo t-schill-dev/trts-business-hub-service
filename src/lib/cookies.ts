@@ -1,11 +1,10 @@
 import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { AppEnv } from '../app';
+import { IDLE_SECONDS } from '../policy';
 
 export const ACCESS_COOKIE = 'trts_session';
 export const REFRESH_COOKIE = 'trts_refresh';
-/** Sliding idle window: every API call renews it (plan R9, section 12.5). */
-export const IDLE_SECONDS = 30 * 60;
 
 type Ctx = Context<AppEnv>;
 

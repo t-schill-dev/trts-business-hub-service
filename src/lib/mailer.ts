@@ -13,31 +13,43 @@ export interface Mailer {
   sendWelcome(mail: WelcomeEmail): Promise<void>;
 }
 
-export const PORTAL_URL = 'https://portal.traumaresponsive-trainingsolutions.com';
+/** The parts of the email that come from config (src/config.ts). */
+export interface MailBranding {
+  portalUrl: string;
+  brandName: string;
+  ownerName: string;
+  ownerTitle: string;
+  replyBusinessDays: number;
+}
+
+/** Resend's API endpoint. A vendor constant, the same in every environment. */
+const RESEND_EMAILS_ENDPOINT = 'https://api.resend.com/emails';
 
 const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
 
 /** Plain text and HTML of the welcome email (plan section 5, step 0). */
-export function welcomeEmail(mail: WelcomeEmail) {
+export function welcomeEmail(mail: WelcomeEmail, brand: MailBranding) {
+  const { portalUrl } = brand;
+  const firstName = brand.ownerName.split(/\s+/)[0];
+  const days = `${brand.replyBusinessDays} business ${brand.replyBusinessDays === 1 ? 'day' : 'days'}`;
   const name = mail.displayName.trim();
   const greeting = name ? `Hi ${name},` : 'Hello,';
   const subject = 'Your project space is ready';
   const sections: [string, string][] = [
     [
       'How to sign in',
-      `Go to ${PORTAL_URL}, enter this email address, and we'll send you a 6-digit code. There is no password to remember.`,
+      `Go to ${portalUrl}, enter this email address, and we'll send you a 6-digit code. There is no password to remember.`,
     ],
     [
       'What happens next',
       'When you sign in, you will see your first step. The portal shows one next step at a time, and says clearly when something happens outside the portal.',
     ],
-    ['Who to contact', 'Saige Schill, Founder and Lead Designer. Send your questions through the portal.'],
-    ['How quickly you hear back', 'Saige replies within 3 business days.'],
+    ['Who to contact', `${brand.ownerName}, ${brand.ownerTitle}. Send your questions through the portal.`],
+    ['How quickly you hear back', `${firstName} replies within ${days}.`],
   ];
   const intro = `Your project space for ${mail.organizationName} is ready. The portal is the place for files, approvals and questions.`;
-  const footer =
-    'Trauma Responsive Training Solutions. You received this email because you were invited to a client project space.';
+  const footer = `${brand.brandName}. You received this email because you were invited to a client project space.`;
 
   const text = [
     greeting,
@@ -58,7 +70,7 @@ ${sections
       `<h2 style="font-size:16px;margin:0 0 4px">${escapeHtml(h)}</h2><p style="margin:0 0 20px">${escapeHtml(b)}</p>`,
   )
   .join('\n')}
-<p style="margin:8px 0 24px"><a href="${PORTAL_URL}" style="display:inline-block;background:#1f3345;color:#ffffff;padding:12px 20px;border-radius:6px;text-decoration:none">Go to the portal</a></p>
+<p style="margin:8px 0 24px"><a href="${escapeHtml(portalUrl)}" style="display:inline-block;background:#1f3345;color:#ffffff;padding:12px 20px;border-radius:6px;text-decoration:none">Go to the portal</a></p>
 <p style="margin:0;font-size:13px;color:#52606d">${escapeHtml(footer)}</p>
 </div></body></html>`;
 
@@ -69,11 +81,12 @@ export class ResendMailer implements Mailer {
   constructor(
     private readonly apiKey: string,
     private readonly from: string,
+    private readonly brand: MailBranding,
   ) {}
 
   async sendWelcome(mail: WelcomeEmail) {
-    const { subject, text, html } = welcomeEmail(mail);
-    const res = await fetch('https://api.resend.com/emails', {
+    const { subject, text, html } = welcomeEmail(mail, this.brand);
+    const res = await fetch(RESEND_EMAILS_ENDPOINT, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${this.apiKey}`,

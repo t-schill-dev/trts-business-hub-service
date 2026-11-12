@@ -69,9 +69,25 @@ cp .dev.vars.example .dev.vars   # fill in the UAT Supabase values
 npm run dev
 ```
 
-`SUPABASE_URL`, `SUPABASE_ANON_KEY` and `MAIL_FROM` are public values and live in
-`wrangler.jsonc`. The secrets are `SUPABASE_SERVICE_KEY` and `RESEND_API_KEY` (welcome emails): never
-committed, set with `wrangler secret put` or in the Cloudflare dashboard.
+## Configuration
+
+No address, sender or business name is written in `src/`. There are three places, each for one kind of value:
+
+| Kind | Where | Examples |
+| --- | --- | --- |
+| Deployment config (public) | `wrangler.jsonc` `"vars"`, read and checked by `src/config.ts` | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `PORTAL_URL`, `MAIL_FROM`, `BRAND_NAME`, `OWNER_NAME`, `OWNER_TITLE`, `REPLY_BUSINESS_DAYS` |
+| Secrets | `wrangler secret put` or Cloudflare dashboard, never a file | `SUPABASE_SERVICE_KEY`, `RESEND_API_KEY` |
+| Product rules (same everywhere) | `src/policy.ts` | daily code cap, idle sign-out, invitation wait, request limits |
+
+- To change a value, edit `wrangler.jsonc` and merge; the next deploy applies it. A missing or malformed
+  value makes `src/config.ts` refuse the request and log the variable's name.
+- Local development: `.dev.vars` overrides `wrangler.jsonc` (see `.dev.vars.example`).
+- A second environment (the UAT Supabase project planned for Phase 8): add `"env": { "uat": { "vars": { ... } } }`
+  in `wrangler.jsonc` rather than editing code.
+- GitHub Actions read the same file through `node scripts/wrangler-var.mjs NAME`, so there is no second copy
+  in GitHub variables. Only real secrets (backup) are GitHub secrets.
+- `test/config.test.ts` checks that `wrangler.jsonc` has every value and that no address or business name
+  creeps back into `src/`.
 
 ## Not built yet (on purpose)
 

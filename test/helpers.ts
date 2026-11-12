@@ -7,7 +7,7 @@ import type {
   PersonRecord,
   Subject,
 } from '../src/lib/directory';
-import type { Session } from '../src/env';
+import type { Bindings, Session } from '../src/env';
 import type { Db } from '../src/lib/db';
 import type { Mailer, WelcomeEmail } from '../src/lib/mailer';
 
@@ -132,6 +132,20 @@ const noDb: Db = {
   },
 };
 
+/** Worker variables for tests (same names as wrangler.jsonc "vars"). */
+export const testEnv: Bindings = {
+  ENVIRONMENT: 'local',
+  SUPABASE_URL: 'https://example.invalid',
+  SUPABASE_ANON_KEY: 'anon',
+  SUPABASE_SERVICE_KEY: 'service',
+  PORTAL_URL: 'https://portal.example.test',
+  MAIL_FROM: 'Example Studio <noreply@mail.example.test>',
+  BRAND_NAME: 'Example Studio',
+  OWNER_NAME: 'Robin Vale',
+  OWNER_TITLE: 'Founder',
+  REPLY_BUSINESS_DAYS: '2',
+};
+
 export function setup(opts: { db?: Db; mailer?: Mailer | null } = {}) {
   let current = new Date('2026-11-12T15:00:00Z');
   const clock = () => current;
@@ -140,12 +154,7 @@ export function setup(opts: { db?: Db; mailer?: Mailer | null } = {}) {
   const mailer = opts.mailer === undefined ? new FakeMailer() : opts.mailer;
   const deps: Deps = { auth, directory, db: opts.db ?? noDb, mailer, verifyToken, now: clock };
   const app = createApp(() => deps);
-  const env = {
-    ENVIRONMENT: 'local',
-    SUPABASE_URL: 'https://example.invalid',
-    SUPABASE_ANON_KEY: 'anon',
-    SUPABASE_SERVICE_KEY: 'service',
-  };
+  const env = testEnv;
   const call = (path: string, init: RequestInit = {}) =>
     app.request(path, init, env);
   const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>

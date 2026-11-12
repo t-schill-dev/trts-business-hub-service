@@ -6,17 +6,24 @@
   // Lets Cloudflare build a preview for each pull request (command: npx wrangler preview).
   "previews": {},
   "observability": { "enabled": true },
-  // Public values (safe to commit; the publishable key is meant for browsers).
+  // The service's config file. Every deployment-specific value lives here (and
+  // nowhere in src/): src/config.ts reads and checks them. All are public.
   // Keeping them here stops a deploy from wiping them out of the dashboard.
+  // The keep-awake workflow reads SUPABASE_URL and SUPABASE_ANON_KEY from here too.
+  // When UAT gets its own Supabase project (Phase 8), add an "env": { "uat": { "vars": {...} } } block.
   "vars": {
     "ENVIRONMENT": "production",
     "SUPABASE_URL": "https://evgtmsofjqlvulljppcl.supabase.co",
     "SUPABASE_ANON_KEY": "sb_publishable_yxPgfNBTZt3DvuAZX6Uvcw_S3utGjs7",
-    "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>"
+    "PORTAL_URL": "https://portal.traumaresponsive-trainingsolutions.com",
+    "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>",
+    "BRAND_NAME": "Trauma Responsive Training Solutions",
+    "OWNER_NAME": "Saige Schill",
+    "OWNER_TITLE": "Founder and Lead Designer",
+    "REPLY_BUSINESS_DAYS": "3"
   }
   // Secrets: SUPABASE_SERVICE_KEY and RESEND_API_KEY. Never put them in this file; set them with:
   //   wrangler secret put SUPABASE_SERVICE_KEY   (or Cloudflare dashboard > Variables and Secrets > Secret)
-  // Route (Phase 0): portal.traumaresponsive-trainingsolutions.com/api/*
-  // is attached to this Worker in the Cloudflare dashboard, so the web app
-  // and the API share one address and no CORS is needed.
+  // Route (Phase 0): <PORTAL_URL>/api/* is attached to this Worker in the
+  // Cloudflare dashboard, so the web app and the API share one address and no CORS is needed.
 }

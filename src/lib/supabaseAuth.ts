@@ -43,6 +43,8 @@ export class SupabaseAuthClient implements AuthClient {
     private readonly url: string,
     private readonly anonKey: string,
     private readonly serviceKey: string,
+    /** Label the authenticator app shows next to the code (the business name). */
+    private readonly totpIssuer: string,
   ) {}
 
   private headers(key: string) {
@@ -147,7 +149,7 @@ export class SupabaseAuthClient implements AuthClient {
       body: JSON.stringify({
         factor_type: 'totp',
         friendly_name: `admin-${Date.now()}`,
-        issuer: 'Trauma Responsive Training Solutions',
+        issuer: this.totpIssuer,
       }),
     });
     if (!res.ok) throw new Error(`enroll failed: ${res.status}`);
