@@ -3,6 +3,8 @@
   "name": "trts-client-portal-service",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
+  // Lets Cloudflare build a preview for each pull request (command: npx wrangler preview).
+  "previews": {},
   "observability": { "enabled": true },
   // Public values (safe to commit; the publishable key is meant for browsers).
   // Keeping them here stops a deploy from wiping them out of the dashboard.
