@@ -57,7 +57,7 @@ Admin routes (admin at aal2):
 | Endpoint | What it does |
 |---|---|
 | `PATCH /api/admin/steps/:id` | `status`: done, skipped or open (Mark done, Mark paid, Skip, Reopen); `link` (+ `signingProvider` for the agreement) |
-| `GET /api/admin/clients/:id/signing-counter` | Agreements sent this month (US Eastern, whole account) per signing tool, and the suggested tool (limits in src/policy.ts) |
+| `GET /api/admin/clients/:id/signing-counter`, `GET /api/admin/signing-counter` (wizard) | Agreements sent this month (US Eastern, whole account) per signing tool, and the suggested tool (limits in src/policy.ts) |
 | `PUT /api/admin/steps/:id/upload-items` | The documents an upload step asks for (rename keeps the id and Received status) |
 | `POST /api/admin/upload-items/:id/received` | Mark one item Received (`received: false` to undo). All received finishes the step |
 | `POST /api/admin/projects/:id/phase` | Onboarding to Project phase, only when no step is open |

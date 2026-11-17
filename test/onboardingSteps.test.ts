@@ -336,6 +336,8 @@ describe('signing counter', () => {
     r = await counter(c.organizationId);
     expect(r.providers[0].used).toBe(5);
     expect(r.suggested).toBe('documenso');
+    // the same numbers for the Add client wizard, before a client exists
+    expect(await json(await ctx.call('/api/admin/signing-counter', { headers: admin }))).toEqual(r);
 
     // saving the same link again does not count twice
     const agreement = bySlot(c.page.projects[0].steps, 'agreement');
@@ -412,6 +414,7 @@ describe('who can call the new routes', () => {
     expect((await ctx.post(`/api/admin/upload-items/${step.id}/received`, {}, dana)).status).toBe(403);
     expect((await ctx.post(`/api/admin/projects/${c.projectId}/phase`, { to: 'project' }, dana)).status).toBe(403);
     expect((await ctx.call(`/api/admin/clients/${c.organizationId}/signing-counter`, { headers: dana })).status).toBe(403);
+    expect((await ctx.call('/api/admin/signing-counter', { headers: dana })).status).toBe(403);
 
     expect((await ctx.call('/api/me/overview', { headers: admin })).status).toBe(403);
     expect((await ctx.call('/api/me/steps', { headers: admin })).status).toBe(403);

@@ -22,6 +22,7 @@ adminConsoleRoutes.use('/projects/*', requireAdmin, requireAal2);
 adminConsoleRoutes.use('/notes/*', requireAdmin, requireAal2);
 adminConsoleRoutes.use('/templates/*', requireAdmin, requireAal2);
 adminConsoleRoutes.use('/steps/*', requireAdmin, requireAal2);
+adminConsoleRoutes.use('/signing-counter', requireAdmin, requireAal2);
 adminConsoleRoutes.use('/upload-items/*', requireAdmin, requireAal2);
 
 const adminId = (c: Ctx) => c.get('admin')!.id;
@@ -331,21 +332,28 @@ adminConsoleRoutes.patch(
   }),
 );
 
-/** Agreements sent this month per signing tool, and which tool to use next. */
+/** Agreements sent this month per signing tool (whole account), and which tool to use next. */
+async function signingCounter(c: Ctx) {
+  const counts = await c.get('deps').db.rpc<{ monthStart: string; pandadoc: number; documenso: number }>(
+    'admin_signing_counter',
+    { now: nowIso(c) },
+  );
+  const providers = SIGNING_LIMITS.map((p) => ({ provider: p.provider, used: counts[p.provider], limit: p.limit }));
+  const suggested = providers.find((p) => p.used < p.limit)?.provider ?? null;
+  return send(c, api.signingCounterResponse, { monthStart: counts.monthStart, providers, suggested });
+}
+
+/** For the Add client wizard (no client yet). */
+adminConsoleRoutes.get('/signing-counter', handle(signingCounter));
+
+/** On the client page. */
 adminConsoleRoutes.get(
   '/clients/:id/signing-counter',
   handle(async (c) => {
     const organizationId = pathId(c);
-    const { db } = c.get('deps');
-    const page = await db.rpc('admin_get_client', { organizationId, now: nowIso(c) });
+    const page = await c.get('deps').db.rpc('admin_get_client', { organizationId, now: nowIso(c) });
     if (!page) return c.json({ error: 'not_found' }, 404);
-    const counts = await db.rpc<{ monthStart: string; pandadoc: number; documenso: number }>(
-      'admin_signing_counter',
-      { now: nowIso(c) },
-    );
-    const providers = SIGNING_LIMITS.map((p) => ({ provider: p.provider, used: counts[p.provider], limit: p.limit }));
-    const suggested = providers.find((p) => p.used < p.limit)?.provider ?? null;
-    return send(c, api.signingCounterResponse, { monthStart: counts.monthStart, providers, suggested });
+    return signingCounter(c);
   }),
 );
 
