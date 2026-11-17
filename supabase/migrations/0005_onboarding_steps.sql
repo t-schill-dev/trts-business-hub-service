@@ -310,7 +310,8 @@ begin
   select o.name into org_name from portal.organizations o where o.id = pr.organization_id;
 
   select jsonb_build_object('id', (r.step).id, 'title', (r.step).title, 'body', (r.step).body,
-                            'type', (r.step).type, 'link', (r.step).link, 'state', r.state,
+                            'type', (r.step).type, 'link', (r.step).link, 'linkSlot', (r.step).link_slot,
+                            'state', r.state,
                             'signingProvider', (r.step).signing_provider)
     into next_step
     from portal.client_step_rows(pr, person_id) r

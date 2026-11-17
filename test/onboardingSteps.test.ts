@@ -102,7 +102,7 @@ describe('a new client starts onboarding', () => {
       organizationName: 'Harbor Health',
       isApprover: true,
     });
-    expect(o.nextStep).toMatchObject({ title: 'Sign the Services Agreement', signingProvider: 'pandadoc' });
+    expect(o.nextStep).toMatchObject({ title: 'Sign the Services Agreement', signingProvider: 'pandadoc', linkSlot: 'agreement' });
     expect(o.stepsDone).toBe(2);
     expect(o.stepsTotal).toBe(7);
     expect(o.waitingOnYou.map((s: any) => s.title)).toEqual([

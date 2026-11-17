@@ -397,6 +397,7 @@ export const overviewResponse = z.object({
       body: z.string(),
       type: z.enum(STEP_TYPES),
       link: z.string().nullable(),
+      linkSlot: z.enum(LINK_SLOTS).nullable(),
       state: z.enum(STEP_STATES),
       signingProvider: z.enum(SIGNING_PROVIDERS).nullable(),
     })
