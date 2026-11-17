@@ -327,6 +327,20 @@ describe('people, approver and people limit', () => {
     expect(page.activity.map((a: any) => a.event)).toContain('person_reactivated');
   });
 
+  it('archives a client out of the list and restores it', async () => {
+    const { json } = await createClient();
+    const orgId = json.organizationId;
+    const archived = await ctx.post(`/api/admin/clients/${orgId}/archive`, { archived: true }, admin());
+    expect(archived.status).toBe(200);
+    const listed = (await (await ctx.call('/api/admin/clients', { headers: admin() })).json()) as any;
+    expect(listed.clients.find((c: any) => c.id === orgId).archivedAt).not.toBeNull();
+
+    const restored = await ctx.post(`/api/admin/clients/${orgId}/archive`, { archived: false }, admin());
+    expect(restored.status).toBe(200);
+    const again = (await (await ctx.call('/api/admin/clients', { headers: admin() })).json()) as any;
+    expect(again.clients.find((c: any) => c.id === orgId).archivedAt).toBeNull();
+  });
+
   it('will not reactivate someone who is already active', async () => {
     const { json } = await createClient();
     const lee = (await client(json.organizationId)).people[1];

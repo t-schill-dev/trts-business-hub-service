@@ -180,6 +180,9 @@ export const removePersonRequest = z.object({ totpCode });
 /** POST /admin/people/:id/reactivate (asks for the authenticator code again). */
 export const reactivatePersonRequest = z.object({ totpCode });
 
+/** POST /admin/clients/:id/archive: archive or restore a client (no authenticator code: reversible). */
+export const archiveClientRequest = z.object({ archived: z.boolean() });
+
 /** POST /admin/projects/:id/approver (asks for the authenticator code again). */
 export const setApproverRequest = z.object({ personId: id, totpCode });
 
@@ -260,6 +263,7 @@ export const clientSummary = z.object({
   id: z.string(),
   name: z.string(),
   status: clientStatus,
+  archivedAt: z.string().nullable(),
   peopleLimit: z.number(),
   peopleActive: z.number(),
   notInvited: z.number(),
