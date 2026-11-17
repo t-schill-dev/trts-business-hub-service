@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import type { Bindings, Variables } from './env';
-import { ConfigError } from './config';
+import { ConfigError, type SiteInfo } from './config';
 import { healthResponse } from './contract';
 import type { AuthClient } from './lib/supabaseAuth';
 import type { Directory } from './lib/directory';
@@ -10,6 +10,7 @@ import type { Mailer } from './lib/mailer';
 import { requireJsonForWrites, requireSession, securityHeaders } from './middleware';
 import { authRoutes } from './routes/auth';
 import { meRoutes } from './routes/me';
+import { clientStepsRoutes } from './routes/clientSteps';
 import { adminRoutes } from './routes/admin';
 import { adminConsoleRoutes } from './routes/adminConsole';
 
@@ -22,6 +23,8 @@ export interface Deps {
   mailer: Mailer | null;
   verifyToken: VerifyToken;
   now: () => Date;
+  /** Business details (config/site.json): the contact card on the client Home. */
+  site: SiteInfo;
 }
 
 export type AppEnv = { Bindings: Bindings; Variables: Variables & { deps: Deps } };
@@ -48,6 +51,7 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
   const protectedApi = new Hono<AppEnv>();
   protectedApi.use('*', requireSession);
   protectedApi.route('/me', meRoutes);
+  protectedApi.route('/me', clientStepsRoutes);
   protectedApi.route('/admin', adminRoutes);
   protectedApi.route('/admin', adminConsoleRoutes);
   app.route('/api', protectedApi);

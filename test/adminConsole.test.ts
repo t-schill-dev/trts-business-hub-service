@@ -244,7 +244,7 @@ describe('client list and client page', () => {
       signInsThisMonth: 2,
       lastClientSignIn: expect.stringContaining('2026-11-11'),
       projectName: 'Onboarding course',
-      openSteps: 7,
+      openSteps: 5, // the welcome and proposal steps count as done
     });
     const page = await client(json.organizationId);
     expect(page.people[0]).toMatchObject({ signInsThisMonth: 2, signInsLastMonth: 1, codesThisMonth: 1, codesLastMonth: 0 });

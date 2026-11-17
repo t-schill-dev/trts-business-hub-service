@@ -1,4 +1,4 @@
-// The API contract: the shape of every admin console request and response,
+// The API contract: the shape of every admin console and client request and response,
 // defined once with zod.
 //
 // - The API parses each request body with these schemas before anything
@@ -29,6 +29,15 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 export const STEP_TYPES = ['upload_request', 'external_link', 'acknowledge', 'approval', 'info'] as const;
 export const FOR_WHOM = ['client_team', 'approver', 'owner'] as const;
 export const LINK_SLOTS = ['agreement', 'deposit_invoice', 'kickoff'] as const;
+/** Signing tools for the Services Agreement (addendum "Backup signing provider"). */
+export const SIGNING_PROVIDERS = ['pandadoc', 'documenso'] as const;
+/**
+ * Where a step stands. The screens turn these into words: Not started,
+ * Waiting on the owner, In progress, Can start after ..., Done, Skipped.
+ */
+export const STEP_STATES = ['not_started', 'waiting_on_owner', 'in_progress', 'locked', 'done', 'skipped'] as const;
+/** Upper bound on the documents one upload step asks for. */
+export const MAX_UPLOAD_ITEMS = 30;
 
 export const id = z.string().regex(UUID_PATTERN).transform((s) => s.toLowerCase());
 
@@ -146,6 +155,8 @@ export const createClientRequest = z
       .partial()
       .default({}),
     steps: stepList,
+    /** Signing tool of the agreement link (counted per month). */
+    signingProvider: z.enum(SIGNING_PROVIDERS).default('pandadoc'),
     send: z.boolean().default(false),
   })
   .superRefine((b, ctx) => {
@@ -175,6 +186,29 @@ export const noteRequest = z.object({ body: requiredText(10000) });
 /** PUT /admin/templates/default */
 export const saveDefaultStepsRequest = z.object({ items: stepList });
 
+/**
+ * PATCH /admin/steps/:id: change the status (Mark done, Skip, Reopen), the
+ * link, or both. signingProvider goes with the agreement link only.
+ */
+export const updateStepRequest = z
+  .object({
+    status: z.enum(['done', 'skipped', 'open']).optional(),
+    link: httpsLink.optional(),
+    signingProvider: z.enum(SIGNING_PROVIDERS).nullish(),
+  })
+  .refine((b) => b.status !== undefined || b.link !== undefined, 'nothing to change');
+
+/** PUT /admin/steps/:id/upload-items. Items with an id are renamed; new ones have none. */
+export const saveUploadItemsRequest = z.object({
+  items: z.array(z.object({ id: id.optional(), label: requiredText(200) })).max(MAX_UPLOAD_ITEMS),
+});
+
+/** POST /admin/upload-items/:id/received. received: false puts it back to Still needed. */
+export const itemReceivedRequest = z.object({ received: z.boolean().default(true) });
+
+/** POST /admin/projects/:id/phase */
+export const movePhaseRequest = z.object({ to: z.literal('project') });
+
 /** For bodies the API ignores (invitations, delete). */
 export const emptyRequest = z.object({});
 
@@ -189,6 +223,13 @@ const ok = z.object({ ok: z.literal(true) });
 export const clientStatus = z.enum(['draft', 'active', 'closed']);
 export const projectPhase = z.enum(['onboarding', 'project', 'closed']);
 
+export const uploadItem = z.object({
+  id: z.string(),
+  label: z.string(),
+  status: z.enum(['still_needed', 'received']),
+  receivedAt: timestamp.nullable(),
+});
+
 export const step = z.object({
   id: z.string(),
   type: z.enum(STEP_TYPES),
@@ -200,6 +241,16 @@ export const step = z.object({
   sortOrder: z.number(),
   dueAt: timestamp.nullable(),
   status: z.enum(['open', 'done', 'skipped']),
+  state: z.enum(STEP_STATES),
+  completedAt: timestamp.nullable(),
+  /** The client person who confirmed it (acknowledge steps); null when the owner marked it. */
+  completedByName: z.string().nullable(),
+  completedByOwner: z.boolean(),
+  signingProvider: z.enum(SIGNING_PROVIDERS).nullable(),
+  linkSentAt: timestamp.nullable(),
+  clientOpenedAt: timestamp.nullable(),
+  unlocksAfterStepId: z.string().nullable(),
+  items: z.array(uploadItem),
 });
 
 export const clientSummary = z.object({
@@ -216,6 +267,9 @@ export const clientSummary = z.object({
   codesThisMonth: z.number(),
   signInsThisMonth: z.number(),
   openSteps: z.number(),
+  overdueSteps: z.number(),
+  /** Who has the ball: the client, the owner, or nobody (no open step). */
+  waitingOn: z.enum(['client', 'owner']).nullable(),
   lastActivityAt: timestamp.nullable(),
   createdAt: timestamp,
 });
@@ -310,6 +364,74 @@ export const defaultStepsResponse = z.object({
   ),
 });
 
+/** GET /admin/clients/:id/signing-counter. Counts are for the whole account, this month (US Eastern). */
+export const signingCounterResponse = z.object({
+  monthStart: timestamp,
+  providers: z.array(
+    z.object({ provider: z.enum(SIGNING_PROVIDERS), used: z.number(), limit: z.number() }),
+  ),
+  /** The tool to use for the next agreement; null when both free allowances are used. */
+  suggested: z.enum(SIGNING_PROVIDERS).nullable(),
+});
+
+export const uploadItemsResponse = z.object({ items: z.array(uploadItem) });
+
+// ------------------------------------------------------- client screens
+
+const stepRef = z.object({ id: z.string(), title: z.string() });
+
+/** GET /me/overview (Home). project is null when the person has no open project. */
+export const overviewResponse = z.object({
+  project: z
+    .object({
+      name: z.string(),
+      phase: projectPhase,
+      organizationName: z.string(),
+      isApprover: z.boolean(),
+    })
+    .nullable(),
+  nextStep: z
+    .object({
+      id: z.string(),
+      title: z.string(),
+      body: z.string(),
+      type: z.enum(STEP_TYPES),
+      link: z.string().nullable(),
+      state: z.enum(STEP_STATES),
+      signingProvider: z.enum(SIGNING_PROVIDERS).nullable(),
+    })
+    .nullable(),
+  stepsDone: z.number(),
+  stepsTotal: z.number(),
+  waitingOnYou: z.array(stepRef),
+  waitingOnOwner: z.array(stepRef),
+  contact: z.object({ name: z.string(), title: z.string(), email: z.string() }),
+});
+
+export const clientStep = z.object({
+  id: z.string(),
+  type: z.enum(STEP_TYPES),
+  title: z.string(),
+  body: z.string(),
+  link: z.string().nullable(),
+  linkSlot: z.enum(LINK_SLOTS).nullable(),
+  state: z.enum(STEP_STATES),
+  /** false: a step for the named approver, shown to the rest of the team for information. */
+  forYou: z.boolean(),
+  signingProvider: z.enum(SIGNING_PROVIDERS).nullable(),
+  completedAt: timestamp.nullable(),
+  completedByName: z.string().nullable(),
+  lockedByTitle: z.string().nullable(),
+  lockedBySlot: z.enum(LINK_SLOTS).nullable(),
+  items: z.array(uploadItem),
+});
+
+/** GET /me/steps (Getting started). */
+export const clientStepsResponse = z.object({
+  phase: projectPhase.nullable(),
+  steps: z.array(clientStep),
+});
+
 /** Every error answer: a code, and for invalid_input the field that was refused. */
 export const errorResponse = z.object({ error: z.string(), field: z.string().optional() });
 
@@ -330,6 +452,13 @@ export type ClientPage = z.output<typeof clientPageResponse>;
 export type InviteResult = z.output<typeof inviteResult>;
 export type CreateClientResult = z.output<typeof createClientResponse>;
 export type DefaultSteps = z.output<typeof defaultStepsResponse>;
+export type StepState = (typeof STEP_STATES)[number];
+export type SigningProvider = (typeof SIGNING_PROVIDERS)[number];
+export type UploadItem = z.output<typeof uploadItem>;
+export type SigningCounter = z.output<typeof signingCounterResponse>;
+export type Overview = z.output<typeof overviewResponse>;
+export type ClientStep = z.output<typeof clientStep>;
+export type ClientSteps = z.output<typeof clientStepsResponse>;
 
 /** "contacts[0].email" style name of a refused field, as the API reports it. */
 export function fieldName(path: readonly PropertyKey[]): string {

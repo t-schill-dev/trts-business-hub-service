@@ -91,6 +91,12 @@ export const requireSession: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
 };
 
+/** Client-only routes (Home, Getting started). Admins get 403. */
+export const requireClient: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (!c.get('person')) return c.json({ error: 'forbidden' }, 403);
+  await next();
+};
+
 /** Admin-only routes. Clients get 403, whatever they try. */
 export const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (!c.get('admin')) return c.json({ error: 'forbidden' }, 403);

@@ -1,15 +1,16 @@
-import { Hono, type Context } from 'hono';
-import type { z } from 'zod';
+import { Hono } from 'hono';
 import type { AppEnv } from '../app';
 import { requireAal2, requireAdmin } from '../middleware';
 import { setSessionCookies } from '../lib/cookies';
 import { DbError } from '../lib/db';
-import { checked, ContractError, InvalidInput, parse } from '../lib/validate';
+import { body, handle, nowIso, pathId, send, type Ctx } from '../lib/http';
 import * as api from '../contract';
-import { RESEND_WAIT_MS } from '../policy';
+import { RESEND_WAIT_MS, SIGNING_LIMITS } from '../policy';
 
 // Admin console (Phase 2): clients, Add client wizard, invitations, people,
 // approver, people limit, private notes, default onboarding steps.
+// Phase 3: step controls (Mark done, Skip, Reopen, Edit link), signing
+// counter, document request items, move to the Project phase.
 // Every route: signed-in admin AND authenticator step done (aal2), checked
 // before anything else. Clients get 403 whatever they try.
 
@@ -20,46 +21,10 @@ adminConsoleRoutes.use('/people/*', requireAdmin, requireAal2);
 adminConsoleRoutes.use('/projects/*', requireAdmin, requireAal2);
 adminConsoleRoutes.use('/notes/*', requireAdmin, requireAal2);
 adminConsoleRoutes.use('/templates/*', requireAdmin, requireAal2);
+adminConsoleRoutes.use('/steps/*', requireAdmin, requireAal2);
+adminConsoleRoutes.use('/upload-items/*', requireAdmin, requireAal2);
 
-type Ctx = Context<AppEnv>;
-
-
-const STATUS: Record<string, 400 | 404 | 409> = {
-  not_found: 404,
-  email_in_use: 409,
-  people_limit: 409,
-  limit_below_active: 409,
-  is_approver: 409,
-};
-
-/** Turn known refusals into clear answers; anything else is a 500 (logged without data). */
-function handle(fn: (c: Ctx) => Promise<Response>) {
-  return async (c: Ctx) => {
-    try {
-      return await fn(c);
-    } catch (err) {
-      if (err instanceof InvalidInput) return c.json({ error: 'invalid_input', field: err.field }, 400);
-      if (err instanceof DbError) return c.json({ error: err.reason }, STATUS[err.reason] ?? 400);
-      if (err instanceof ContractError) {
-        // Field path only, never the data.
-        console.error('response contract:', c.req.routePath, err.field);
-        return c.json({ error: 'server_error' }, 500);
-      }
-      throw err;
-    }
-  };
-}
-
-/** Parse the JSON body with a contract schema. A missing or broken body counts as invalid. */
-const body = async <S extends z.ZodType>(c: Ctx, schema: S): Promise<z.output<S>> =>
-  parse(schema, await c.req.json().catch(() => null));
-/** Parse the :id in the path. */
-const pathId = (c: Ctx) => parse(api.id, c.req.param('id'), 'id');
-/** Send a response after checking it against its contract schema. */
-const send = <S extends z.ZodType>(c: Ctx, schema: S, data: unknown, status: 200 | 201 = 200) =>
-  c.json(checked(schema, data) as object, status);
 const adminId = (c: Ctx) => c.get('admin')!.id;
-const nowIso = (c: Ctx) => c.get('deps').now().toISOString();
 
 /**
  * Sensitive actions (remove person, change approver, change people limit) ask
@@ -149,10 +114,12 @@ adminConsoleRoutes.post(
   handle(async (c) => {
     const b = await body(c, api.createClientRequest);
     if (b.contacts.length > b.organization.peopleLimit) return c.json({ error: 'people_limit' }, 409);
-    // A step without its own link takes the link entered for its slot.
+    // A step without its own link takes the link entered for its slot. The
+    // agreement link records which signing tool it is in.
     const steps = b.steps.map((s) => ({
       ...s,
       link: s.link ?? (s.linkSlot ? (b.links[s.linkSlot] ?? null) : null),
+      signingProvider: s.linkSlot === 'agreement' ? b.signingProvider : null,
     }));
 
     const { db, mailer } = c.get('deps');
@@ -335,6 +302,82 @@ adminConsoleRoutes.put(
   handle(async (c) => {
     const { items } = await body(c, api.saveDefaultStepsRequest);
     await c.get('deps').db.rpc('admin_save_default_template', { adminId: adminId(c), stage: 'onboarding', items });
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
+
+// -------------------------------------------------------------------- steps
+
+/** Mark done, Skip, Reopen, and Edit link (with the signing tool for the agreement). */
+adminConsoleRoutes.patch(
+  '/steps/:id',
+  handle(async (c) => {
+    const stepId = pathId(c);
+    const b = await body(c, api.updateStepRequest);
+    const { db } = c.get('deps');
+    if (b.link !== undefined) {
+      await db.rpc('admin_set_step_link', {
+        adminId: adminId(c),
+        stepId,
+        link: b.link,
+        signingProvider: b.signingProvider ?? null,
+        now: nowIso(c),
+      });
+    }
+    if (b.status !== undefined) {
+      await db.rpc('admin_set_step_status', { adminId: adminId(c), stepId, status: b.status, now: nowIso(c) });
+    }
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
+
+/** Agreements sent this month per signing tool, and which tool to use next. */
+adminConsoleRoutes.get(
+  '/clients/:id/signing-counter',
+  handle(async (c) => {
+    const organizationId = pathId(c);
+    const { db } = c.get('deps');
+    const page = await db.rpc('admin_get_client', { organizationId, now: nowIso(c) });
+    if (!page) return c.json({ error: 'not_found' }, 404);
+    const counts = await db.rpc<{ monthStart: string; pandadoc: number; documenso: number }>(
+      'admin_signing_counter',
+      { now: nowIso(c) },
+    );
+    const providers = SIGNING_LIMITS.map((p) => ({ provider: p.provider, used: counts[p.provider], limit: p.limit }));
+    const suggested = providers.find((p) => p.used < p.limit)?.provider ?? null;
+    return send(c, api.signingCounterResponse, { monthStart: counts.monthStart, providers, suggested });
+  }),
+);
+
+/** Replace the list of documents an upload step asks for. */
+adminConsoleRoutes.put(
+  '/steps/:id/upload-items',
+  handle(async (c) => {
+    const stepId = pathId(c);
+    const { items } = await body(c, api.saveUploadItemsRequest);
+    const r = await c.get('deps').db.rpc('admin_upload_items_save', { adminId: adminId(c), stepId, items });
+    return send(c, api.uploadItemsResponse, r);
+  }),
+);
+
+/** Mark one requested document Received (or Still needed again). */
+adminConsoleRoutes.post(
+  '/upload-items/:id/received',
+  handle(async (c) => {
+    const itemId = pathId(c);
+    const { received } = await body(c, api.itemReceivedRequest);
+    await c.get('deps').db.rpc('admin_mark_item_received', { adminId: adminId(c), itemId, received, now: nowIso(c) });
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
+
+/** Onboarding to Project phase, once every step is done or skipped. */
+adminConsoleRoutes.post(
+  '/projects/:id/phase',
+  handle(async (c) => {
+    const projectId = pathId(c);
+    await body(c, api.movePhaseRequest);
+    await c.get('deps').db.rpc('admin_move_to_project_phase', { adminId: adminId(c), projectId });
     return send(c, api.okResponse, { ok: true });
   }),
 );
