@@ -40,6 +40,32 @@ Routes marked 🔐 ask for the authenticator code again (`totpCode` in the body)
 | `POST /api/admin/clients/:id/notes`, `PATCH`/`DELETE /api/admin/notes/:id` | Private notes (never shown to clients, never copied into logs) |
 | `GET`/`PUT /api/admin/templates/default` | The default onboarding step list each new client starts from |
 
+### Steps and onboarding (Phase 3)
+
+Client routes (signed-in client people only; admins get 403). The person comes from the session check;
+the database functions then check the step belongs to that person's own organization.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/me/overview` | Home: project and phase, "Your next step", steps done of total, waiting on you / waiting on the owner, contact card (config/site.json) |
+| `GET /api/me/steps` | Getting started: every client step in order with its state, request items, who confirmed and when |
+| `POST /api/me/steps/:id/acknowledge` | "I've reviewed this" on an open acknowledge step: saves person and time |
+| `POST /api/me/steps/:id/opened` | The client opened an external link: the step reads "Waiting on the owner" (first time only) |
+
+Admin routes (admin at aal2):
+
+| Endpoint | What it does |
+|---|---|
+| `PATCH /api/admin/steps/:id` | `status`: done, skipped or open (Mark done, Mark paid, Skip, Reopen); `link` (+ `signingProvider` for the agreement) |
+| `GET /api/admin/clients/:id/signing-counter`, `GET /api/admin/signing-counter` (wizard) | Agreements sent this month (US Eastern, whole account) per signing tool, and the suggested tool (limits in src/policy.ts) |
+| `PUT /api/admin/steps/:id/upload-items` | The documents an upload step asks for (rename keeps the id and Received status) |
+| `POST /api/admin/upload-items/:id/received` | Mark one item Received (`received: false` to undo). All received finishes the step |
+| `POST /api/admin/projects/:id/phase` | Onboarding to Project phase, only when no step is open |
+
+Step states (`state` in every step): `not_started`, `waiting_on_owner`, `in_progress` (some documents
+received), `locked` (waits for another step, for example the kickoff for the deposit), `done`, `skipped`.
+Info steps count as done. Steps for the owner are never sent to clients.
+
 Invitations: the API creates the person's sign-in account (people cannot sign themselves up), sends the
 welcome email through Resend, and only then opens sign-in for that person. A person who was never
 invited cannot get a code. Without the `RESEND_API_KEY` secret the wizard still saves a draft and says
@@ -59,6 +85,8 @@ on an in-memory Postgres. A trigger enforces the people limit with row locking. 
 `authenticated` have no access (migration 0002); only this API reads and writes through the service key.
 Row-level security is on for every table (default deny). Per-feature policies come with each feature.
 Migration 0004 stops the public API roles running Supabase's `rls_auto_enable()` helper.
+Migration 0005 (Phase 3) adds step completion by the owner, the signing tool and send date, link opened,
+"can start after", the document request items table and the client and step functions (`portal.client_*`).
 
 ## Run it
 

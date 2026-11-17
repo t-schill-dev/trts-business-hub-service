@@ -22,3 +22,14 @@ export const RESEND_WAIT_MS = 60_000;
  * it there); this copy is what the config test checks it against.
  */
 export const AUTH_REQUESTS_PER_MINUTE = 10;
+
+/**
+ * Free signing allowances per month (addendum "Backup signing provider",
+ * November 13, 2026): PandaDoc Free sends 5 documents a month, Documenso's
+ * free hosted plan another 5. The portal suggests PandaDoc until its 5 are
+ * used, then Documenso. Listed in the order they are suggested.
+ */
+export const SIGNING_LIMITS = [
+  { provider: 'pandadoc', limit: 5 },
+  { provider: 'documenso', limit: 5 },
+] as const;

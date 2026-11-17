@@ -19,6 +19,7 @@ const app = createApp((env) => {
     mailer: env.RESEND_API_KEY ? new ResendMailer(env.RESEND_API_KEY, cfg.mailFrom, cfg) : null,
     verifyToken: verifier,
     now: () => new Date(),
+    site: cfg,
   };
 });
 

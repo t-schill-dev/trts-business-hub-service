@@ -164,7 +164,7 @@ export function setup(opts: { db?: Db; mailer?: Mailer | null; env?: Partial<Bin
   const directory = new FakeDirectory(clock);
   const auth = new FakeAuth();
   const mailer = opts.mailer === undefined ? new FakeMailer() : opts.mailer;
-  const deps: Deps = { auth, directory, db: opts.db ?? noDb, mailer, verifyToken, now: clock };
+  const deps: Deps = { auth, directory, db: opts.db ?? noDb, mailer, verifyToken, now: clock, site: testSite };
   const app = createApp(() => deps);
   const env: Bindings = { ...testEnv, ...opts.env };
   const call = (path: string, init: RequestInit = {}) =>
