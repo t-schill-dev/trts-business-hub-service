@@ -313,6 +313,28 @@ describe('people, approver and people limit', () => {
     expect(page.activity.map((a: any) => a.event)).toContain('person_removed');
   });
 
+  it('reactivates a removed person so the same email can sign in again', async () => {
+    const { json } = await createClient({ send: true });
+    const lee = (await client(json.organizationId)).people[1];
+    expect((await ctx.post(`/api/admin/people/${lee.id}/remove`, { totpCode: '123456' }, admin())).status).toBe(200);
+
+    const wrong = await ctx.post(`/api/admin/people/${lee.id}/reactivate`, { totpCode: '000000' }, admin());
+    expect(wrong.status).toBe(401);
+    const ok = await ctx.post(`/api/admin/people/${lee.id}/reactivate`, { totpCode: '123456' }, admin());
+    expect(ok.status).toBe(200);
+    const page = await client(json.organizationId);
+    expect(page.people.find((p: any) => p.id === lee.id).active).toBe(true);
+    expect(page.activity.map((a: any) => a.event)).toContain('person_reactivated');
+  });
+
+  it('will not reactivate someone who is already active', async () => {
+    const { json } = await createClient();
+    const lee = (await client(json.organizationId)).people[1];
+    const r = await ctx.post(`/api/admin/people/${lee.id}/reactivate`, { totpCode: '123456' }, admin());
+    expect(r.status).toBe(409);
+    expect((await r.json()) as any).toEqual({ error: 'already_active' });
+  });
+
   it('will not remove the named approver until another approver is chosen', async () => {
     const { json } = await createClient();
     const [dana, lee] = (await client(json.organizationId)).people;

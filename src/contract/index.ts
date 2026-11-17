@@ -177,6 +177,9 @@ export const setPeopleLimitRequest = z.object({ peopleLimit, totpCode });
 /** POST /admin/people/:id/remove (asks for the authenticator code again). */
 export const removePersonRequest = z.object({ totpCode });
 
+/** POST /admin/people/:id/reactivate (asks for the authenticator code again). */
+export const reactivatePersonRequest = z.object({ totpCode });
+
 /** POST /admin/projects/:id/approver (asks for the authenticator code again). */
 export const setApproverRequest = z.object({ personId: id, totpCode });
 
