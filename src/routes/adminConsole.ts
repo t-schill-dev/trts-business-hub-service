@@ -243,6 +243,18 @@ adminConsoleRoutes.post(
   }),
 );
 
+/** Undo a removal: the person can sign in again. Same row, so the email stays theirs. */
+adminConsoleRoutes.post(
+  '/people/:id/reactivate',
+  handle(async (c) => {
+    const personId = pathId(c);
+    const b = await body(c, api.reactivatePersonRequest);
+    if (!(await confirmAuthenticator(c, b.totpCode))) return c.json({ error: 'authenticator_code_wrong' }, 401);
+    await c.get('deps').db.rpc('admin_reactivate_person', { adminId: adminId(c), personId });
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
+
 // ----------------------------------------------------------------- projects
 
 adminConsoleRoutes.post(
