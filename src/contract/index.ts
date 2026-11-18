@@ -400,7 +400,25 @@ export const uploadItemsResponse = z.object({ items: z.array(uploadItem) });
 
 // ------------------------------------------------------- client screens
 
-const stepRef = z.object({ id: z.string(), title: z.string() });
+/** A step in one of Home's lists. type and linkSlot let Home say what the owner is doing. */
+const stepRef = z.object({
+  id: z.string(),
+  title: z.string(),
+  type: z.enum(STEP_TYPES),
+  linkSlot: z.enum(LINK_SLOTS).nullable(),
+});
+
+/** A step shown on Home's card. */
+const overviewStep = z.object({
+  id: z.string(),
+  title: z.string(),
+  body: z.string(),
+  type: z.enum(STEP_TYPES),
+  link: z.string().nullable(),
+  linkSlot: z.enum(LINK_SLOTS).nullable(),
+  state: z.enum(STEP_STATES),
+  signingProvider: z.enum(SIGNING_PROVIDERS).nullable(),
+});
 
 /** GET /me/overview (Home). project is null when the person has no open project. */
 export const overviewResponse = z.object({
@@ -412,21 +430,19 @@ export const overviewResponse = z.object({
       isApprover: z.boolean(),
     })
     .nullable(),
-  nextStep: z
-    .object({
-      id: z.string(),
-      title: z.string(),
-      body: z.string(),
-      type: z.enum(STEP_TYPES),
-      link: z.string().nullable(),
-      linkSlot: z.enum(LINK_SLOTS).nullable(),
-      state: z.enum(STEP_STATES),
-      signingProvider: z.enum(SIGNING_PROVIDERS).nullable(),
-    })
-    .nullable(),
+  /** The first open step this person can do. Never a step for the approver when this person is not the approver. */
+  nextStep: overviewStep.nullable(),
+  /**
+   * Only when nextStep is null and this person is not the approver: the first open step
+   * waiting on the named approver, so Home can say who has it. Null otherwise.
+   */
+  approverStep: overviewStep.nullable(),
   stepsDone: z.number(),
   stepsTotal: z.number(),
+  /** This person's open steps, without nextStep. */
   waitingOnYou: z.array(stepRef),
+  /** Open steps only the approver can do, without approverStep. Always empty for the approver. */
+  waitingOnApprover: z.array(stepRef),
   waitingOnOwner: z.array(stepRef),
   contact: z.object({ name: z.string(), title: z.string(), email: z.string() }),
 });
