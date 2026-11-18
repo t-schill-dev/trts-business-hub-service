@@ -62,7 +62,7 @@ type InviteResult = api.InviteResult;
  * once the email went out.
  */
 async function invite(c: Ctx, targets: InviteTarget[]): Promise<InviteResult[]> {
-  const { auth, mailer, db, now } = c.get('deps');
+  const { auth, directory, mailer, db, now } = c.get('deps');
   if (!mailer) throw new DbError('email_not_configured');
   const results: InviteResult[] = [];
   for (const t of targets) {
@@ -72,7 +72,10 @@ async function invite(c: Ctx, targets: InviteTarget[]): Promise<InviteResult[]> 
       continue;
     }
     try {
-      await auth.ensureUser(t.email);
+      // Point the client record at this account. A record can keep an old id
+      // (for example after the account was deleted), which blocks sign-in codes.
+      const authUserId = await auth.ensureUser(t.email);
+      await directory.linkAuthUser('person', t.personId, authUserId);
       await mailer.sendWelcome({
         to: t.email,
         displayName: t.displayName,

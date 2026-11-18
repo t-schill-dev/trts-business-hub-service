@@ -68,8 +68,9 @@ authRoutes.post('/verify-code', async (c) => {
   const admin = person ? null : await directory.findActiveAdminByEmail(email);
   if (!person && !admin) return c.json({ error: 'invalid_code' }, 401);
 
-  if (person && !person.authUserId) await directory.linkAuthUser('person', person.id, tokens.authUserId);
-  if (admin && !admin.authUserId) await directory.linkAuthUser('admin', admin.id, tokens.authUserId);
+  // The email's account is the truth: relink when the record is missing or points at another id.
+  if (person && person.authUserId !== tokens.authUserId) await directory.linkAuthUser('person', person.id, tokens.authUserId);
+  if (admin && admin.authUserId !== tokens.authUserId) await directory.linkAuthUser('admin', admin.id, tokens.authUserId);
 
   await directory.log(
     'signed_in',

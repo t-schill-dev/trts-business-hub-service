@@ -282,6 +282,20 @@ describe('people, approver and people limit', () => {
     expect((await over.json()) as any).toEqual({ error: 'people_limit' });
   });
 
+  it('points the client record at its sign-in account when sending an invitation', async () => {
+    const { json } = await createClient();
+    const person = (await client(json.organizationId)).people[0];
+    const links: unknown[][] = [];
+    const real = ctx.directory.linkAuthUser.bind(ctx.directory);
+    ctx.directory.linkAuthUser = async (...args) => {
+      links.push(args);
+      return real(...args);
+    };
+    const r = await ctx.post(`/api/admin/people/${person.id}/invitation`, {}, admin());
+    expect(r.status).toBe(200);
+    expect(links).toEqual([['person', person.id, `user-${person.email}`]]);
+  });
+
   it('resends an invitation at most once a minute', async () => {
     const { json } = await createClient({ send: true });
     const lee = (await client(json.organizationId)).people[1];
