@@ -394,6 +394,39 @@ adminConsoleRoutes.get(
   }),
 );
 
+/** The comment thread on a step, for the owner. */
+adminConsoleRoutes.get(
+  '/steps/:id/comments',
+  handle(async (c) => {
+    const stepId = pathId(c);
+    const r = await c.get('deps').db.rpc('admin_list_comments', { adminId: adminId(c), stepId });
+    return send(c, api.commentsResponse, r);
+  }),
+);
+
+adminConsoleRoutes.post(
+  '/steps/:id/comments',
+  handle(async (c) => {
+    const stepId = pathId(c);
+    const { body: text } = await body(c, api.addCommentRequest);
+    const db = c.get('deps').db;
+    await db.rpc('admin_add_comment', { adminId: adminId(c), stepId, body: text, now: nowIso(c) });
+    const r = await db.rpc('admin_list_comments', { adminId: adminId(c), stepId });
+    return send(c, api.commentsResponse, r, 201);
+  }),
+);
+
+/** Turn the comment thread on or off for one step. */
+adminConsoleRoutes.put(
+  '/steps/:id/comments-on',
+  handle(async (c) => {
+    const stepId = pathId(c);
+    const { enabled } = await body(c, api.setCommentsRequest);
+    await c.get('deps').db.rpc('admin_set_step_comments', { adminId: adminId(c), stepId, enabled, now: nowIso(c) });
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
+
 /** Replace the list of documents an upload step asks for. */
 adminConsoleRoutes.put(
   '/steps/:id/upload-items',

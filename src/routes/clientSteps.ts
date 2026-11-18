@@ -42,6 +42,28 @@ clientStepsRoutes.get(
   }),
 );
 
+/** The comment thread on a step (empty and disabled when the owner has it off). */
+clientStepsRoutes.get(
+  '/steps/:id/comments',
+  handle(async (c) => {
+    const stepId = pathId(c);
+    const r = await c.get('deps').db.rpc('client_list_comments', { personId: personId(c), stepId });
+    return send(c, api.commentsResponse, r);
+  }),
+);
+
+clientStepsRoutes.post(
+  '/steps/:id/comments',
+  handle(async (c) => {
+    const stepId = pathId(c);
+    const { body: text } = await body(c, api.addCommentRequest);
+    const db = c.get('deps').db;
+    await db.rpc('client_add_comment', { personId: personId(c), stepId, body: text, now: nowIso(c) });
+    const r = await db.rpc('client_list_comments', { personId: personId(c), stepId });
+    return send(c, api.commentsResponse, r, 201);
+  }),
+);
+
 /** The client opened the step's link (it opens in a new tab); the step then reads "Waiting on the owner". */
 clientStepsRoutes.post(
   '/steps/:id/opened',
