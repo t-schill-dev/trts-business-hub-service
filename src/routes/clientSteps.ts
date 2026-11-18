@@ -24,9 +24,11 @@ clientStepsRoutes.get(
     const r = await db.rpc<Record<string, unknown>>('client_overview', { personId: personId(c) });
     return send(c, api.overviewResponse, {
       nextStep: null,
+      approverStep: null,
       stepsDone: 0,
       stepsTotal: 0,
       waitingOnYou: [],
+      waitingOnApprover: [],
       waitingOnOwner: [],
       ...r,
       contact: { name: site.ownerName, title: site.ownerTitle, email: site.contactEmail },

@@ -105,10 +105,15 @@ describe('a new client starts onboarding', () => {
     expect(o.nextStep).toMatchObject({ title: 'Sign the Services Agreement', signingProvider: 'pandadoc', linkSlot: 'agreement' });
     expect(o.stepsDone).toBe(2);
     expect(o.stepsTotal).toBe(7);
+    // the next step is on the card, not repeated in the list
     expect(o.waitingOnYou.map((s: any) => s.title)).toEqual([
-      'Sign the Services Agreement', 'Pay the deposit invoice (25%)', 'Review the course material',
+      'Pay the deposit invoice (25%)', 'Review the course material',
     ]);
-    expect(o.waitingOnOwner.map((s: any) => s.title)).toEqual(['Upload your documents']);
+    expect(o.waitingOnOwner).toEqual([
+      { id: expect.any(String), title: 'Upload your documents', type: 'upload_request', linkSlot: null },
+    ]);
+    expect(o.approverStep).toBeNull();
+    expect(o.waitingOnApprover).toEqual([]);
     expect(o.contact).toEqual({ name: 'Robin Vale', title: 'Founder', email: 'hello@studio.example' });
     // the second person is not the approver
     expect((await overview('lee@harbor.example')).project.isApprover).toBe(false);
@@ -117,6 +122,82 @@ describe('a new client starts onboarding', () => {
   it('records the Documenso choice from the wizard', async () => {
     const c = await addClient('Harbor Health', harbor, { signingProvider: 'documenso' });
     expect(bySlot(c.page.projects[0].steps, 'agreement').signingProvider).toBe('documenso');
+  });
+});
+
+describe('steps for the named approver on Home', () => {
+  /** The default steps, with the agreement and the deposit for the approver only. */
+  async function approverSteps() {
+    return (await defaultSteps()).map((s: any) =>
+      s.linkSlot === 'agreement' || s.linkSlot === 'deposit_invoice' ? { ...s, forWhom: 'approver' } : s,
+    );
+  }
+
+  it('gives the approver the agreement and a teammate their own next step', async () => {
+    await addClient('Harbor Health', harbor, { steps: await approverSteps() });
+
+    const dana = await overview('dana@harbor.example');
+    expect(dana.project.isApprover).toBe(true);
+    expect(dana.nextStep).toMatchObject({ title: 'Sign the Services Agreement', linkSlot: 'agreement' });
+    expect(dana.approverStep).toBeNull();
+    expect(dana.waitingOnYou.map((s: any) => s.title)).toEqual([
+      'Pay the deposit invoice (25%)', 'Review the course material',
+    ]);
+    expect(dana.waitingOnApprover).toEqual([]);
+
+    const lee = await overview('lee@harbor.example');
+    expect(lee.project.isApprover).toBe(false);
+    expect(lee.nextStep).toMatchObject({ title: 'Review the course material', type: 'acknowledge' });
+    // the card shows Lee's own step, so the approver's steps are only listed
+    expect(lee.approverStep).toBeNull();
+    expect(lee.waitingOnYou).toEqual([]);
+    expect(lee.waitingOnApprover).toEqual([
+      { id: expect.any(String), title: 'Sign the Services Agreement', type: 'external_link', linkSlot: 'agreement' },
+      { id: expect.any(String), title: 'Pay the deposit invoice (25%)', type: 'external_link', linkSlot: 'deposit_invoice' },
+    ]);
+    expect(lee.stepsTotal).toBe(dana.stepsTotal);
+  });
+
+  it('shows the approver\'s step on a teammate\'s card once they have nothing of their own', async () => {
+    const c = await addClient('Harbor Health', harbor, { steps: await approverSteps() });
+    // the owner confirms the course review, Lee's last open step
+    expect((await patchStep(byType(c.page.projects[0].steps, 'acknowledge').id, { status: 'done' })).status).toBe(200);
+
+    const lee = await overview('lee@harbor.example');
+    expect(lee.nextStep).toBeNull();
+    expect(lee.approverStep).toMatchObject({ title: 'Sign the Services Agreement', linkSlot: 'agreement', state: 'not_started' });
+    expect(lee.waitingOnApprover.map((s: any) => s.title)).toEqual(['Pay the deposit invoice (25%)']);
+    expect(lee.waitingOnYou).toEqual([]);
+  });
+
+  it('never lists the card\'s step again', async () => {
+    await addClient('Harbor Health', harbor, { steps: await approverSteps() });
+    for (const email of ['dana@harbor.example', 'lee@harbor.example']) {
+      const o = await overview(email);
+      const listed = [...o.waitingOnYou, ...o.waitingOnApprover].map((s: any) => s.id);
+      if (o.nextStep) expect(listed).not.toContain(o.nextStep.id);
+      if (o.approverStep) expect(listed).not.toContain(o.approverStep.id);
+    }
+  });
+
+  it('returns valid empty shapes with no steps and when onboarding is finished', async () => {
+    // only an owner step: the client team sees no steps at all
+    await addClient('Harbor Health', harbor, {
+      steps: [{ type: 'info', forWhom: 'owner', title: 'Owner checklist', body: 'Private' }],
+    });
+    expect(await overview('lee@harbor.example')).toMatchObject({
+      nextStep: null, approverStep: null, stepsDone: 0, stepsTotal: 0,
+      waitingOnYou: [], waitingOnApprover: [], waitingOnOwner: [],
+    });
+
+    const d = await addClient('Second Test Co', second, { steps: await approverSteps() });
+    for (const s of await stepsOf(d.organizationId)) {
+      if (s.status === 'open') await patchStep(s.id, { status: s.type === 'upload_request' ? 'skipped' : 'done' });
+    }
+    expect(await overview('sam@second.example')).toMatchObject({
+      nextStep: null, approverStep: null, stepsDone: 7, stepsTotal: 7,
+      waitingOnYou: [], waitingOnApprover: [], waitingOnOwner: [],
+    });
   });
 });
 

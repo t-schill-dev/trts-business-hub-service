@@ -47,7 +47,7 @@ the database functions then check the step belongs to that person's own organiza
 
 | Endpoint | What it does |
 |---|---|
-| `GET /api/me/overview` | Home: project and phase, "Your next step", steps done of total, waiting on you / waiting on the owner, contact card (config/site.json) |
+| `GET /api/me/overview` | Home: project and phase, "Your next step" (always one this person can do), the approver's step when they have none of their own, steps done of total, waiting on you / on the approver / on the owner (each with `type` and `linkSlot`), contact card (config/site.json) |
 | `GET /api/me/steps` | Getting started: every client step in order with its state, request items, who confirmed and when |
 | `POST /api/me/steps/:id/acknowledge` | "I've reviewed this" on an open acknowledge step: saves person and time |
 | `POST /api/me/steps/:id/opened` | The client opened an external link: the step reads "Waiting on the owner" (first time only) |
