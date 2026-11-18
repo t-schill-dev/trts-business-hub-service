@@ -136,35 +136,21 @@ describe('the client works through the steps', () => {
     expect(page.activity.filter((a: any) => a.event === 'step_link_opened')).toHaveLength(1);
   });
 
-  it('"I\'ve reviewed this" saves who and when, and the owner sees it', async () => {
+  it('the client cannot confirm the course review; the owner marks it done', async () => {
     const c = await addClient('Harbor Health', harbor);
     const review = byType(c.page.projects[0].steps, 'acknowledge');
     const r = await ctx.post(`/api/me/steps/${review.id}/acknowledge`, {}, as('lee@harbor.example'));
-    expect(r.status).toBe(200);
-    const again = await ctx.post(`/api/me/steps/${review.id}/acknowledge`, {}, as('dana@harbor.example'));
-    expect(again.status).toBe(409);
-    expect(await json(again)).toEqual({ error: 'step_not_open' });
+    expect(r.status).toBe(404);
 
-    const s = byType(await stepsOf(c.organizationId), 'acknowledge');
-    expect(s).toMatchObject({ state: 'done', completedByName: 'Lee Park', completedByOwner: false });
-    expect(s.completedAt).toContain('2026-11-12');
     const client = (await clientSteps('dana@harbor.example')).steps.find((x: any) => x.id === review.id);
-    expect(client).toMatchObject({ state: 'done', completedByName: 'Lee Park' });
-  });
+    expect(client).toMatchObject({ state: 'not_started' });
 
-  it('refuses to acknowledge a step of another type', async () => {
-    const c = await addClient('Harbor Health', harbor);
-    const agreement = bySlot(c.page.projects[0].steps, 'agreement');
-    const r = await ctx.post(`/api/me/steps/${agreement.id}/acknowledge`, {}, as('dana@harbor.example'));
-    expect(await json(r)).toEqual({ error: 'wrong_step_type' });
-  });
-
-  it('a person with no name still gets a clean record (no blank name)', async () => {
-    const c = await addClient('Harbor Health', harbor);
-    await pg.query(`update portal.people set display_name = '' where email = 'lee@harbor.example'`);
-    const review = byType(c.page.projects[0].steps, 'acknowledge');
-    await ctx.post(`/api/me/steps/${review.id}/acknowledge`, {}, as('lee@harbor.example'));
-    expect(byType(await stepsOf(c.organizationId), 'acknowledge').completedByName).toBeNull();
+    const done = await patchStep(review.id, { status: 'done' });
+    expect(done.status).toBe(200);
+    const s = byType(await stepsOf(c.organizationId), 'acknowledge');
+    expect(s).toMatchObject({ state: 'done', completedByOwner: true });
+    const after = (await clientSteps('dana@harbor.example')).steps.find((x: any) => x.id === review.id);
+    expect(after).toMatchObject({ state: 'done' });
   });
 });
 
@@ -427,7 +413,7 @@ describe('who can call the new routes', () => {
 
   it('refuses malformed ids', async () => {
     await addClient('Harbor Health', harbor);
-    const r = await ctx.post('/api/me/steps/not-an-id/acknowledge', {}, as('dana@harbor.example'));
+    const r = await ctx.post('/api/me/steps/not-an-id/opened', {}, as('dana@harbor.example'));
     expect(await json(r)).toEqual({ error: 'invalid_input', field: 'id' });
   });
 });
