@@ -77,6 +77,7 @@ export class FakeAuth implements AuthClient {
   users = new Set<string>();
   async ensureUser(email: string) {
     this.users.add(email);
+    return `user-${email}`;
   }
   signedOut: string[] = [];
   async signOutEverywhere(authUserId: string) {

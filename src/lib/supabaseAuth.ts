@@ -17,9 +17,10 @@ export interface AuthClient {
   refresh(refreshToken: string): Promise<AuthTokens | null>;
   /**
    * Admin call: make sure a sign-in account exists for this invited email
-   * (people cannot sign themselves up). Fine if it already exists.
+   * (people cannot sign themselves up). Fine if it already exists. Returns the
+   * account's id so the client record can be pointed at it.
    */
-  ensureUser(email: string): Promise<void>;
+  ensureUser(email: string): Promise<string>;
   /** Admin call: end every session of this user (used when access is removed). */
   signOutEverywhere(authUserId: string): Promise<void>;
   /** The user's confirmed authenticator factor, if they have set one up. */
@@ -102,12 +103,36 @@ export class SupabaseAuthClient implements AuthClient {
       headers: this.headers(this.serviceKey),
       body: JSON.stringify({ email, email_confirm: true }),
     });
-    if (res.ok) return;
+    if (res.ok) {
+      const body = (await res.json()) as { id?: string };
+      if (body.id) return body.id;
+      throw new Error('create user failed: no id');
+    }
     if (res.status === 422) {
       const text = await res.text();
-      if (/exist|registered/i.test(text)) return;
+      if (/exist|registered/i.test(text)) {
+        const id = await this.findUserId(email);
+        if (id) return id;
+      }
     }
     throw new Error(`create user failed: ${res.status}`);
+  }
+
+  /** Look an existing account up by email (pages through the admin user list). */
+  private async findUserId(email: string): Promise<string | null> {
+    const wanted = email.toLowerCase();
+    for (let page = 1; page <= 50; page++) {
+      const res = await fetch(`${this.url}/auth/v1/admin/users?page=${page}&per_page=200`, {
+        headers: this.headers(this.serviceKey),
+      });
+      if (!res.ok) return null;
+      const body = (await res.json()) as { users?: { id: string; email?: string | null }[] };
+      const users = body.users ?? [];
+      const hit = users.find((u) => (u.email ?? '').toLowerCase() === wanted);
+      if (hit) return hit.id;
+      if (users.length < 200) return null;
+    }
+    return null;
   }
 
   async signOutEverywhere(authUserId: string) {

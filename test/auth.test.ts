@@ -66,6 +66,16 @@ describe('request-code', () => {
 });
 
 describe('verify-code', () => {
+  it('relinks a person whose record points at an old sign-in account', async () => {
+    const { post, auth, directory } = setup();
+    directory.people.push({ ...alice, authUserId: 'old-deleted-account' });
+    auth.codes.set(alice.email, '123456');
+
+    const res = await post('/api/auth/verify-code', { email: alice.email, code: '123456' });
+    expect(res.status).toBe(200);
+    expect(directory.people[0]!.authUserId).toBe(`user-${alice.email}`);
+  });
+
   it('signs in with a correct code, sets httpOnly cookies, links the user, logs it', async () => {
     const { post, auth, directory } = setup();
     directory.people.push({ ...alice });
