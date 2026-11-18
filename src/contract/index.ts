@@ -345,6 +345,21 @@ export const createClientResponse = z.object({
 });
 
 export const okResponse = ok;
+
+/** Comments on a step (optional per step). Replies to the client and the owner read the same list. */
+export const stepComment = z.object({
+  id: z.string(),
+  authorKind: z.enum(['owner', 'client']),
+  /** The client's name as they gave it; null for the owner or when the name is blank. */
+  authorName: z.string().nullable(),
+  /** The viewer wrote this comment. */
+  mine: z.boolean(),
+  body: z.string(),
+  createdAt: z.string(),
+});
+export const commentsResponse = z.object({ enabled: z.boolean(), comments: z.array(stepComment) });
+export const addCommentRequest = z.object({ body: requiredText(2000) });
+export const setCommentsRequest = z.object({ enabled: z.boolean() });
 export const invitationsResponse = z.object({ invitations: z.array(inviteResult) });
 export const resendInvitationResponse = z.object({ invitation: inviteResult });
 export const addPersonResponse = z.object({
