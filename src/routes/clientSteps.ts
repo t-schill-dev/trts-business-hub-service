@@ -4,7 +4,7 @@ import { requireClient } from '../middleware';
 import { body, handle, nowIso, pathId, send, type Ctx } from '../lib/http';
 import * as api from '../contract';
 
-// Client screens (Phase 3): Home, Getting started, "I've reviewed this", and
+// Client screens (Phase 3): Home, Getting started, and
 // noting that an external link was opened. The person comes from the session
 // check (database record); the database functions then check that the step
 // belongs to that person's own organization. Admins get 403 here.
@@ -39,16 +39,6 @@ clientStepsRoutes.get(
   handle(async (c) => {
     const r = await c.get('deps').db.rpc('client_steps', { personId: personId(c) });
     return send(c, api.clientStepsResponse, r);
-  }),
-);
-
-clientStepsRoutes.post(
-  '/steps/:id/acknowledge',
-  handle(async (c) => {
-    const stepId = pathId(c);
-    await body(c, api.emptyRequest);
-    await c.get('deps').db.rpc('client_acknowledge_step', { personId: personId(c), stepId, now: nowIso(c) });
-    return send(c, api.okResponse, { ok: true });
   }),
 );
 
