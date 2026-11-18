@@ -160,6 +160,42 @@ A changed setting applies from the next build. `GET /api/health` shows which env
   `portal` schema through Supabase's REST interface with the service key.
 - Client-side steps, files, deliverables and the rest (Phases 3 to 7).
 
+## Client lifecycle: add, remove, restore, archive
+
+Who does what: the owner uses the admin console (Add client, Remove access, Restore access, Archive). Every change is logged. Sensitive steps (remove, restore) ask for the authenticator code again. Archive and un-archive do not.
+
+**Add a client**
+1. Admin view, Add client. Enter the client name and each contact's email. Each email must not be on any existing record, including removed ones.
+2. Choose the signing tool, then Save draft, or Send invitations to send the welcome email.
+3. The client signs in with a 6-digit code sent to their email. A code is only sent when their record is active and linked to a sign-in account.
+
+**Stop access for one person (keep the record)**
+1. Client page, Remove access, then the authenticator code.
+2. Access ends on their next request. Their sessions are signed out. Nothing is deleted.
+
+**Undo that (same person, same email)**
+1. Client page, Restore access, then the authenticator code.
+2. Refused if the client is closed, the person is already active, or the people limit is full.
+3. Do not add a second record with the same email. Restore the existing one.
+
+**Hide a client from the list**
+1. Client list, Archive. Archived clients are hidden until you tick "Show archived clients".
+2. Archive does not change sign-in. Use Remove access on each person to stop their access too.
+3. Restore brings the client back into the list.
+
+**A client asks to be deleted**
+1. Remove access on each person first, so access stops at once. Then Archive the client.
+2. Permanent delete is not built. The sign-in and activity logs are append-only and reference people, so a delete is blocked by design. Erasing data needs a decision first (see the plan, section 12.9).
+
+**Never**
+- Do not delete sign-in accounts in the Supabase Users list, and do not delete rows by hand in the Supabase tables. Deleting a sign-in account while its client record still points to it stops codes for that client with "Signups not allowed for otp", and no email is sent.
+
+**If a client gets no code**
+1. Check the client is active on the client page, and not archived.
+2. Check the sign-in account exists in Supabase Authentication, Users, for that exact email.
+3. If the account is missing, create it in Supabase (Add user, with the email, auto-confirmed). Then ask for the record to be relinked to the new account ID. Do not reuse an old ID.
+4. Check the Resend Emails list for the address to confirm the code was sent.
+
 ## Branches
 
 `feature/topic` → PR into `uat` → owner tests → `uat` → `main` only after approval.
