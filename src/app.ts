@@ -13,6 +13,7 @@ import { meRoutes } from './routes/me';
 import { clientStepsRoutes } from './routes/clientSteps';
 import { adminRoutes } from './routes/admin';
 import { adminConsoleRoutes } from './routes/adminConsole';
+import { documensoWebhookRoutes } from './routes/documenso';
 
 /** Everything the API needs from the outside world, so tests can replace it. */
 export interface Deps {
@@ -47,6 +48,8 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
   app.use('/api/*', requireJsonForWrites);
 
   app.route('/api/auth', authRoutes);
+  // Public, but checked by its own shared secret (see routes/documenso.ts).
+  app.route('/api/webhooks', documensoWebhookRoutes);
 
   const protectedApi = new Hono<AppEnv>();
   protectedApi.use('*', requireSession);

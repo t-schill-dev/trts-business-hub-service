@@ -396,6 +396,15 @@ export const signingCounterResponse = z.object({
   suggested: z.enum(SIGNING_PROVIDERS).nullable(),
 });
 
+/** GET /admin/documenso/counts. Signed documents from Documenso webhook events (US Eastern months). */
+export const documensoCountsResponse = z.object({
+  monthStart: timestamp,
+  thisMonth: z.number(),
+  lastMonth: z.number(),
+  allTime: z.number(),
+  recipientsSignedThisMonth: z.number(),
+});
+
 export const uploadItemsResponse = z.object({ items: z.array(uploadItem) });
 
 // ------------------------------------------------------- client screens
@@ -495,6 +504,7 @@ export type StepState = (typeof STEP_STATES)[number];
 export type SigningProvider = (typeof SIGNING_PROVIDERS)[number];
 export type UploadItem = z.output<typeof uploadItem>;
 export type SigningCounter = z.output<typeof signingCounterResponse>;
+export type DocumensoCounts = z.output<typeof documensoCountsResponse>;
 export type Overview = z.output<typeof overviewResponse>;
 export type ClientStep = z.output<typeof clientStep>;
 export type ClientSteps = z.output<typeof clientStepsResponse>;

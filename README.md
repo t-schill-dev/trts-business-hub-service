@@ -196,6 +196,21 @@ Who does what: the owner uses the admin console (Add client, Remove access, Rest
 3. If the account is missing, create it in Supabase (Add user, with the email, auto-confirmed). Then ask for the record to be relinked to the new account ID. Do not reuse an old ID.
 4. Check the Resend Emails list for the address to confirm the code was sent.
 
+## Documenso webhook (signature counts)
+
+Documenso sends each event to `POST /api/webhooks/documenso`. The route is public but checks the
+`X-Documenso-Secret` header against the `DOCUMENSO_WEBHOOK_SECRET` Worker secret (constant-time compare).
+Without that secret every call is refused with 503. Only `DOCUMENT_COMPLETED` and `RECIPIENT_SIGNED` are
+kept, in `portal.documenso_events` (type, document id, recipient id, time; no names or emails). A redelivered
+event is stored once (dedupe on the SHA-256 of the body).
+
+Setup, per environment:
+1. `npx wrangler secret put DOCUMENSO_WEBHOOK_SECRET --env uat` (pick a long random value).
+2. In Documenso, Settings, Webhooks, add a webhook to `https://<worker-address>/api/webhooks/documenso`,
+   set the same value as the secret, and tick `Document completed` and `Recipient signed`.
+3. The count for the admin console: `GET /api/admin/documenso/counts` (admin, aal2): `thisMonth`,
+   `lastMonth`, `allTime`, `recipientsSignedThisMonth` (US Eastern months).
+
 ## Branches
 
 `feature/topic` → PR into `uat` → owner tests → `uat` → `main` only after approval.
