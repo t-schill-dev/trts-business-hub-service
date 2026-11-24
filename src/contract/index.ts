@@ -647,6 +647,31 @@ export const setTaskDoneRequest = z.object({ done: z.boolean() });
 
 export type CrmTask = z.output<typeof crmTask>;
 export type CrmFollowUp = z.output<typeof crmFollowUp>;
+/** GET /admin/crm/funnel: counts by source and stage, and the tracked links. */
+export const funnelRow = z.object({
+  source: z.string(),
+  lead: z.number(),
+  meeting: z.number(),
+  proposal: z.number(),
+  won: z.number(),
+  other: z.number(),
+  total: z.number(),
+});
+export const trackedLink = z.object({
+  id: z.string(),
+  slug: z.string(),
+  label: z.string(),
+  createdAt: z.string(),
+  leads: z.number(),
+});
+export const crmFunnelResponse = z.object({ sources: z.array(funnelRow), links: z.array(trackedLink) });
+
+/** POST /admin/crm/links. The slug is made from the label (lowercase words joined by hyphens). */
+export const addLinkRequest = z.object({ label: requiredText(60) });
+export const addLinkResponse = z.object({ id: z.string(), slug: z.string() });
+
+export type FunnelRow = z.output<typeof funnelRow>;
+export type TrackedLink = z.output<typeof trackedLink>;
 export type CrmRecord = z.output<typeof crmRecordResponse>;
 export type CrmBoardCard = z.output<typeof crmBoardCard>;
 export type CrmContactRow = z.output<typeof crmContactRow>;

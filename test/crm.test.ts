@@ -269,3 +269,37 @@ describe('Today and tasks', () => {
     expect((await post('/tasks', { title: 'x', organizationId: '99999999-9999-4999-8999-999999999999' })).status).toBe(404);
   });
 });
+
+describe('Funnel and tracked links', () => {
+  const post = (path: string, payload: unknown, who = OWNER) =>
+    ctx.call(`/api/admin/crm${path}`, { method: 'POST', headers: { ...asStaff(who), ...json }, body: JSON.stringify(payload) });
+  const funnel = async (who = OWNER) =>
+    (await (await ctx.call('/api/admin/crm/funnel', { headers: asStaff(who) })).json()) as any;
+
+  it('counts deals by source and stage', async () => {
+    const a = await addLead({ source: 'Website form' });
+    await addLead({ organizationName: 'Second', email: 'b@b.example', source: 'Website form' });
+    await addLead({ organizationName: 'Third', email: 'c@c.example', source: null });
+    await post(`/deals/${a.body.dealId}/stage`, { stage: 'won' });
+    const f = await funnel();
+    const web = f.sources.find((s: any) => s.source === 'Website form');
+    expect(web).toMatchObject({ lead: 1, won: 1, total: 2 });
+    expect(f.sources.find((s: any) => s.source === 'No source')).toMatchObject({ lead: 1, total: 1 });
+  });
+
+  it('the owner makes a tracked link; its lead count follows the label', async () => {
+    const r = await post('/links', { label: 'LinkedIn post: accessibility!' });
+    expect(r.status).toBe(201);
+    expect(((await r.json()) as any).slug).toBe('linkedin-post-accessibility');
+    await addLead({ source: 'LinkedIn post: accessibility!' });
+    const f = await funnel(ASSISTANT);
+    expect(f.links[0]).toMatchObject({ slug: 'linkedin-post-accessibility', leads: 1 });
+  });
+
+  it('refuses a duplicate link, an empty label and the assistant', async () => {
+    expect((await post('/links', { label: 'Event flyer' })).status).toBe(201);
+    expect((await post('/links', { label: 'event  FLYER' })).status).toBe(409);
+    expect((await post('/links', { label: '!!!' })).status).toBe(400);
+    expect((await post('/links', { label: 'Other' }, ASSISTANT)).status).toBe(403);
+  });
+});
