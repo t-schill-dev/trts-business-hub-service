@@ -15,6 +15,7 @@ import { adminRoutes } from './routes/admin';
 import { adminConsoleRoutes } from './routes/adminConsole';
 import { crmRoutes } from './routes/crm';
 import { documensoWebhookRoutes } from './routes/documenso';
+import { calcomWebhookRoutes } from './routes/calcom';
 
 /** Everything the API needs from the outside world, so tests can replace it. */
 export interface Deps {
@@ -51,6 +52,7 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
   app.route('/api/auth', authRoutes);
   // Public, but checked by its own shared secret (see routes/documenso.ts).
   app.route('/api/webhooks', documensoWebhookRoutes);
+  app.route('/api/webhooks', calcomWebhookRoutes);
 
   const protectedApi = new Hono<AppEnv>();
   protectedApi.use('*', requireSession);

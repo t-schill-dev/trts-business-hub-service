@@ -211,6 +211,23 @@ Setup, per environment:
 3. The count for the admin console: `GET /api/admin/documenso/counts` (admin, aal2): `thisMonth`,
    `lastMonth`, `allTime`, `recipientsSignedThisMonth` (US Eastern months).
 
+## Cal.com webhook (booked calls)
+
+Cal.com sends each booking event to `POST /api/webhooks/calcom`. The route is public but verifies the
+`x-cal-signature-256` header (HMAC SHA-256 of the raw body, hex) against the `CALCOM_WEBHOOK_SECRET` Worker
+secret, in constant time, before reading anything. Without that secret every call is refused with 503. Only
+`BOOKING_CREATED`, `BOOKING_RESCHEDULED` and `BOOKING_CANCELLED` are used; other events are acknowledged and dropped.
+
+A booking finds the contact by email, or creates a lead (source from the hidden `source` field: a tracked
+link's name when it matches a link, else `Cal.com (<value>)`). It adds the call to the timeline, moves an
+early-stage deal to Meeting scheduled, and appears on Today. A reschedule cancels the old booking. A
+redelivered event changes nothing.
+
+Setup, per environment:
+1. `npx wrangler secret put CALCOM_WEBHOOK_SECRET --env uat` (pick a long random value).
+2. In Cal.com, Settings, Developer, Webhooks, add `https://<worker-address>/api/webhooks/calcom`, set the same
+   value as the secret, and tick Booking created, Booking rescheduled and Booking cancelled.
+
 ## Branches
 
 `feature/topic` → PR into `uat` → owner tests → `uat` → `main` only after approval.

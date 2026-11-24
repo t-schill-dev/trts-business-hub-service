@@ -600,7 +600,7 @@ export const crmRecordResponse = z.object({
   })),
   timeline: z.array(z.object({
     id: z.number(),
-    kind: z.enum(['note', 'call', 'email', 'lead_created', 'stage_change', 'invited']),
+    kind: z.enum(['note', 'call', 'email', 'lead_created', 'stage_change', 'invited', 'booking']),
     title: z.string(),
     body: z.string().nullable(),
     createdAt: z.string(),
@@ -633,7 +633,18 @@ export const crmFollowUp = z.object({
   followUpOn: isoDate,
   nextStep: z.string().nullable(),
 });
-export const crmTodayResponse = z.object({ tasks: z.array(crmTask), followUps: z.array(crmFollowUp) });
+export const crmCall = z.object({
+  uid: z.string(),
+  title: z.string(),
+  startsAt: z.string(),
+  organizationId: z.string(),
+  organizationName: z.string(),
+});
+export const crmTodayResponse = z.object({
+  tasks: z.array(crmTask),
+  followUps: z.array(crmFollowUp),
+  calls: z.array(crmCall),
+});
 
 /** POST /admin/crm/tasks */
 export const addTaskRequest = z.object({
@@ -647,6 +658,7 @@ export const setTaskDoneRequest = z.object({ done: z.boolean() });
 
 export type CrmTask = z.output<typeof crmTask>;
 export type CrmFollowUp = z.output<typeof crmFollowUp>;
+export type CrmCall = z.output<typeof crmCall>;
 /** GET /admin/crm/funnel: counts by source and stage, and the tracked links. */
 export const funnelRow = z.object({
   source: z.string(),
