@@ -9,7 +9,7 @@ import type {
 } from '../src/lib/directory';
 import type { Bindings, Session } from '../src/env';
 import type { Db } from '../src/lib/db';
-import type { Mailer, WelcomeEmail } from '../src/lib/mailer';
+import type { Mailer, TeamAlertEmail, WelcomeEmail } from '../src/lib/mailer';
 
 export class FakeDirectory implements Directory {
   people: PersonRecord[] = [];
@@ -124,6 +124,10 @@ export class FakeMailer implements Mailer {
     if (this.failFor.has(mail.to)) throw new Error('resend down');
     this.sent.push(mail);
   }
+  alerts: TeamAlertEmail[] = [];
+  async sendTeamAlert(mail: TeamAlertEmail) {
+    this.alerts.push(mail);
+  }
 }
 
 /** Fails loudly if a test reaches the database without asking for one. */
@@ -183,6 +187,8 @@ export function setup(opts: { db?: Db; mailer?: Mailer | null; env?: Partial<Bin
       body: method === 'GET' || body === undefined ? undefined : JSON.stringify(body),
     });
   return {
+    deps,
+    now: clock,
     directory,
     auth,
     mailer,

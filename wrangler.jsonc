@@ -48,6 +48,8 @@
     "uat": {
       "name": "trts-client-portal-service",
       "ratelimits": [{ "name": "AUTH_RATE_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }],
+      // Every 5 minutes: email staff about team messages unread for 10+ minutes.
+      "triggers": { "crons": ["*/5 * * * *"] },
       "vars": {
         "ENVIRONMENT": "uat",
         "SUPABASE_URL": "https://evgtmsofjqlvulljppcl.supabase.co",
@@ -60,6 +62,8 @@
     "prod": {
       "name": "trts-client-portal-service",
       "ratelimits": [{ "name": "AUTH_RATE_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }],
+      // Every 5 minutes: email staff about team messages unread for 10+ minutes.
+      "triggers": { "crons": ["*/5 * * * *"] },
       "vars": {
         "ENVIRONMENT": "prod",
         "SUPABASE_URL": "https://evgtmsofjqlvulljppcl.supabase.co",

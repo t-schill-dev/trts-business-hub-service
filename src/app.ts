@@ -14,6 +14,7 @@ import { clientStepsRoutes } from './routes/clientSteps';
 import { adminRoutes } from './routes/admin';
 import { adminConsoleRoutes } from './routes/adminConsole';
 import { crmRoutes } from './routes/crm';
+import { teamRoutes } from './routes/team';
 import { documensoWebhookRoutes } from './routes/documenso';
 import { calcomWebhookRoutes } from './routes/calcom';
 
@@ -61,6 +62,7 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
   protectedApi.route('/admin', adminRoutes);
   protectedApi.route('/admin', adminConsoleRoutes);
   protectedApi.route('/admin/crm', crmRoutes);
+  protectedApi.route('/admin/team', teamRoutes);
   app.route('/api', protectedApi);
 
   app.notFound((c) => c.json({ error: 'not_found' }, 404));
