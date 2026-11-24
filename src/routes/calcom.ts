@@ -18,6 +18,7 @@ export const calcomWebhookRoutes = new Hono<AppEnv>();
 const HANDLED = ['BOOKING_CREATED', 'BOOKING_RESCHEDULED', 'BOOKING_CANCELLED'] as const;
 
 const answer = z.object({ value: z.unknown() }).partial();
+const envelope = z.object({ triggerEvent: z.string().min(1).max(80), payload: z.unknown().optional() });
 const eventBody = z.object({
   triggerEvent: z.string().min(1).max(80),
   payload: z
@@ -60,12 +61,14 @@ calcomWebhookRoutes.post('/calcom', async (c) => {
   } catch {
     return c.json({ error: 'invalid_input' }, 400);
   }
+  // Other events (for example the test ping, whose payload has no booking id)
+  // are acknowledged and dropped before the booking fields are checked.
+  const head = envelope.safeParse(json);
+  if (!head.success) return c.json({ error: 'invalid_input' }, 400);
+  if (!(HANDLED as readonly string[]).includes(head.data.triggerEvent)) return c.json({ ok: true, stored: false });
   const parsed = eventBody.safeParse(json);
   if (!parsed.success) return c.json({ error: 'invalid_input' }, 400);
   const { triggerEvent, payload } = parsed.data;
-
-  // Other events (for example the test ping) are acknowledged and dropped.
-  if (!(HANDLED as readonly string[]).includes(triggerEvent)) return c.json({ ok: true, stored: false });
   if (!payload) return c.json({ error: 'invalid_input' }, 400);
   const startsAt = new Date(payload.startTime);
   if (Number.isNaN(startsAt.getTime())) return c.json({ error: 'invalid_input' }, 400);
