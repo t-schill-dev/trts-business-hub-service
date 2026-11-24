@@ -235,3 +235,37 @@ describe('Invite to portal', () => {
     expect((org.rows[0] as any).lifecycle).toBe('lead'); // the failed attempt left nothing behind
   });
 });
+
+describe('Today and tasks', () => {
+  const post = (path: string, payload: unknown, who = OWNER) =>
+    ctx.call(`/api/admin/crm${path}`, { method: 'POST', headers: { ...asStaff(who), ...json }, body: JSON.stringify(payload) });
+  const today = async (who = OWNER) =>
+    (await (await ctx.call('/api/admin/crm/today', { headers: asStaff(who) })).json()) as any;
+
+  it('lists follow-ups from open deals and the owner can add and finish tasks', async () => {
+    const { body } = await addLead({ followUpOn: '2026-11-25' });
+    await post('/tasks', { title: 'Send the proposal', dueOn: '2026-11-24', organizationId: body.organizationId });
+    await post('/tasks', { title: 'Renew the domain' });
+    let t = await today();
+    expect(t.followUps).toHaveLength(1);
+    expect(t.followUps[0]).toMatchObject({ organizationName: 'Youth camp nonprofit', followUpOn: '2026-11-25' });
+    expect(t.tasks.map((x: any) => x.title)).toEqual(['Send the proposal', 'Renew the domain']); // dated first
+    expect(t.tasks[0]).toMatchObject({ organizationName: 'Youth camp nonprofit', done: false });
+
+    const done = await post(`/tasks/${t.tasks[0].id}/done`, { done: true });
+    expect(done.status).toBe(200);
+    t = await today();
+    expect(t.tasks.find((x: any) => x.title === 'Send the proposal').done).toBe(true);
+    await post(`/tasks/${t.tasks[1].id}/done`, { done: false });
+  });
+
+  it('won deals drop out of follow-ups; the assistant reads but cannot change', async () => {
+    const { body } = await addLead({ followUpOn: '2026-11-25' });
+    await post(`/deals/${body.dealId}/stage`, { stage: 'won' });
+    expect((await today()).followUps).toHaveLength(0);
+    expect((await today(ASSISTANT)).tasks).toEqual([]);
+    expect((await post('/tasks', { title: 'x' }, ASSISTANT)).status).toBe(403);
+    expect((await post('/tasks', { title: '   ' })).status).toBe(400);
+    expect((await post('/tasks', { title: 'x', organizationId: '99999999-9999-4999-8999-999999999999' })).status).toBe(404);
+  });
+});
