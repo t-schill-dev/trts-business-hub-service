@@ -695,3 +695,36 @@ export function fieldName(path: readonly PropertyKey[]): string {
     .map((p, i) => (typeof p === 'number' ? `[${p}]` : i === 0 ? String(p) : `.${String(p)}`))
     .join('');
 }
+
+// ------------------------------------------------------- team messages
+// One team chat plus a comment thread on each contact's record. Staff only.
+
+export const teamMessage = z.object({
+  id: z.string(),
+  body: z.string(),
+  createdAt: z.string(),
+  authorRole: z.enum(['owner', 'assistant']),
+  authorEmail: z.string(),
+  mine: z.boolean(),
+  mentionsMe: z.boolean(),
+});
+export const teamListResponse = z.object({
+  messages: z.array(teamMessage),
+  /** When this person last opened the conversation (before this open), to mark where new ones start. */
+  previousReadAt: z.string().nullable(),
+});
+/** POST /admin/team/messages. No organizationId = the team chat. */
+export const postTeamMessageRequest = z.object({
+  organizationId: z.string().optional(),
+  body: requiredText(4000),
+});
+export const teamSummaryResponse = z.object({
+  teamUnread: z.number(),
+  mentionsUnread: z.number(),
+  totalUnread: z.number(),
+  records: z.array(z.object({ organizationId: z.string(), organizationName: z.string(), unread: z.number() })),
+  /** The other staff roles an @mention can name. */
+  staff: z.array(z.enum(['owner', 'assistant'])),
+});
+export type TeamMessage = z.output<typeof teamMessage>;
+export type TeamSummaryResponse = z.output<typeof teamSummaryResponse>;

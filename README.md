@@ -228,6 +228,11 @@ Setup, per environment:
 2. In Cal.com, Settings, Developer, Webhooks, add `https://<worker-address>/api/webhooks/calcom`, set the same
    value as the secret, and tick Booking created, Booking rescheduled and Booking cancelled.
 
+## Team messages and the unread alert
+Staff only (`/api/admin/team/*`): one team chat plus comments on a contact. The owner and the assistant both read and write. The open screen checks for new messages every 15 seconds.
+
+A scheduled run (Cloudflare cron, every 5 minutes, set in `wrangler.jsonc` for uat and prod) emails each staff member once for messages left unread for 10 minutes or more. The email never shows what a message says. It needs `RESEND_API_KEY`; without it no alert is sent and nothing is marked as alerted. Wording: `src/emails/teamAlert.copy.ts`.
+
 ## Branches
 
 `feature/topic` → PR into `uat` → owner tests → `uat` → `main` only after approval.

@@ -1,6 +1,7 @@
 import { fill, type Values } from '../emails/fill';
 import { renderHtml, renderText, type EmailContent } from '../emails/layout';
 import { WELCOME_COPY } from '../emails/welcome.copy';
+import { TEAM_ALERT_COPY } from '../emails/teamAlert.copy';
 
 // Welcome emails through Resend's API. The sign-in codes themselves are still
 // sent by Supabase (through Resend SMTP); this is only for invitations.
@@ -13,8 +14,18 @@ export interface WelcomeEmail {
   idempotencyKey: string;
 }
 
+export interface TeamAlertEmail {
+  to: string;
+  /** Unread messages. The email never shows what they say. */
+  count: number;
+  mentioned: boolean;
+  /** Same key = Resend sends it once, even if the request is retried. */
+  idempotencyKey: string;
+}
+
 export interface Mailer {
   sendWelcome(mail: WelcomeEmail): Promise<void>;
+  sendTeamAlert(mail: TeamAlertEmail): Promise<void>;
 }
 
 /** The parts of the email that come from config (src/config.ts). */
@@ -55,6 +66,20 @@ export function welcomeEmail(mail: WelcomeEmail, brand: MailBranding) {
   return { subject: fill(c.subject, values), text: renderText(content), html: renderHtml(content) };
 }
 
+/** Subject, plain text and HTML of the unread-messages alert for staff. Wording: src/emails/teamAlert.copy.ts. */
+export function teamAlertEmail(mail: TeamAlertEmail, brand: MailBranding) {
+  const values: Values = { count: String(mail.count), brandName: brand.brandName };
+  const c = TEAM_ALERT_COPY;
+  const content: EmailContent = {
+    greeting: c.greeting,
+    intro: fill(mail.mentioned ? c.introMentioned : mail.count === 1 ? c.introOne : c.introMany, values),
+    sections: [],
+    button: { label: c.button, url: `${brand.portalUrl.replace(/\/$/, '')}/admin/messages` },
+    footer: fill(c.footer, values),
+  };
+  return { subject: mail.mentioned ? c.subjectMentioned : c.subject, text: renderText(content), html: renderHtml(content) };
+}
+
 export class ResendMailer implements Mailer {
   constructor(
     private readonly apiKey: string,
@@ -75,5 +100,19 @@ export class ResendMailer implements Mailer {
     });
     // Status only; never the address or the key.
     if (!res.ok) throw new Error(`welcome email failed: ${res.status}`);
+  }
+
+  async sendTeamAlert(mail: TeamAlertEmail) {
+    const { subject, text, html } = teamAlertEmail(mail, this.brand);
+    const res = await fetch(RESEND_EMAILS_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.apiKey}`,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': mail.idempotencyKey,
+      },
+      body: JSON.stringify({ from: this.from, to: [mail.to], subject, text, html }),
+    });
+    if (!res.ok) throw new Error(`team alert email failed: ${res.status}`);
   }
 }

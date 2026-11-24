@@ -1,4 +1,6 @@
-import { createApp } from './app';
+import { createApp, type Deps } from './app';
+import type { Bindings } from './env';
+import { runTeamAlerts } from './lib/teamAlerts';
 import { loadConfig } from './config';
 import { SupabaseRestDirectory } from './lib/directory';
 import { SupabaseAuthClient } from './lib/supabaseAuth';
@@ -9,7 +11,7 @@ import { ResendMailer } from './lib/mailer';
 // One verifier per Worker instance so the signing keys are cached.
 let verifier: ReturnType<typeof createTokenVerifier> | undefined;
 
-const app = createApp((env) => {
+function getDeps(env: Bindings): Deps {
   const cfg = loadConfig(env);
   verifier ??= createTokenVerifier(cfg.supabaseUrl);
   return {
@@ -21,6 +23,14 @@ const app = createApp((env) => {
     now: () => new Date(),
     site: cfg,
   };
-});
+}
 
-export default app;
+const app = createApp(getDeps);
+
+export default {
+  fetch: app.fetch,
+  // Every few minutes: email staff about team messages left unread (wrangler.jsonc "triggers").
+  scheduled(_event: ScheduledController, env: Bindings, ctx: ExecutionContext) {
+    ctx.waitUntil(runTeamAlerts(getDeps(env)));
+  },
+};
