@@ -27,6 +27,7 @@ const STATUS: Record<string, 400 | 403 | 404 | 409> = {
   client_closed: 409,
   already_active: 409,
   not_a_lead: 409,
+  link_exists: 409,
 };
 
 /** Turn known refusals into clear answers; anything else is a 500 (logged without data). */

@@ -143,3 +143,33 @@ crmRoutes.post(
     return send(c, api.okResponse, { ok: true });
   }),
 );
+
+crmRoutes.get(
+  '/funnel',
+  handle(async (c) => {
+    const r = await c.get('deps').db.rpc('crm_funnel', {});
+    return send(c, api.crmFunnelResponse, r);
+  }),
+);
+
+/** "LinkedIn post: accessibility!" becomes "linkedin-post-accessibility". */
+export function slugify(label: string): string {
+  return label
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+    .replace(/-+$/g, '');
+}
+
+crmRoutes.post(
+  '/links',
+  requireOwner,
+  handle(async (c) => {
+    const b = await body(c, api.addLinkRequest);
+    const slug = slugify(b.label);
+    if (!slug) return c.json({ error: 'invalid_input', field: 'label' }, 400);
+    const r = await c.get('deps').db.rpc<{ id: string }>('crm_add_link', { adminId: adminId(c), label: b.label, slug });
+    return send(c, api.addLinkResponse, { id: r.id, slug }, 201);
+  }),
+);
