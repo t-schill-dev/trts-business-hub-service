@@ -17,6 +17,7 @@ meRoutes.get('/', async (c) => {
       email: admin.email,
       // Admins need the authenticator step (aal2) before any admin data (R8).
       needsSecondStep: session.aal !== 'aal2',
+      staffRole: admin.role ?? 'owner',
     }));
   }
   return c.json(checked(meResponse, {

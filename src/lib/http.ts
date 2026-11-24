@@ -15,6 +15,7 @@ const STATUS: Record<string, 400 | 403 | 404 | 409> = {
   comments_off: 409,
   not_found: 404,
   not_yours: 403,
+  not_owner: 403,
   email_in_use: 409,
   people_limit: 409,
   limit_below_active: 409,

@@ -110,7 +110,13 @@ export const authenticatorEnrollResponse = z.object({
 
 /** GET /me */
 export const meResponse = z.discriminatedUnion('role', [
-  z.object({ role: z.literal('admin'), email: z.string(), needsSecondStep: z.boolean() }),
+  z.object({
+    role: z.literal('admin'),
+    email: z.string(),
+    needsSecondStep: z.boolean(),
+    /** Owner can change records; assistant sees everything and changes nothing (CRM plan 3.4). */
+    staffRole: z.enum(['owner', 'assistant']).optional(),
+  }),
   z.object({ role: z.literal('client'), email: z.string(), displayName: z.string(), isApprover: z.boolean() }),
 ]);
 export type Me = z.output<typeof meResponse>;
@@ -508,6 +514,108 @@ export type DocumensoCounts = z.output<typeof documensoCountsResponse>;
 export type Overview = z.output<typeof overviewResponse>;
 export type ClientStep = z.output<typeof clientStep>;
 export type ClientSteps = z.output<typeof clientStepsResponse>;
+
+
+// ----------------------------------------------------------------- CRM (Phase 1)
+export const CRM_STAGES = [
+  'to_contact', 'contacted', 'meeting_scheduled', 'in_conversation', 'proposal_sent',
+  'won', 'nurture', 'partner_referral', 'lost',
+] as const;
+export const LIFECYCLES = ['lead', 'client', 'past_client'] as const;
+export type CrmStage = (typeof CRM_STAGES)[number];
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const crmTags = z.array(z.string().trim().min(1).max(40)).max(10).default([]);
+
+/** POST /admin/crm/leads */
+export const createLeadRequest = z.object({
+  organizationName: requiredText(200),
+  contactName: requiredText(200),
+  email: email.nullish().transform((s) => s ?? ''),
+  title: optionalText(200),
+  phone: optionalText(60),
+  source: optionalText(60),
+  need: optionalText(1000),
+  nextStep: optionalText(300),
+  followUpOn: isoDate.nullish().transform((s) => s ?? null),
+  tags: crmTags,
+});
+export const createLeadResponse = z.object({ organizationId: z.string(), dealId: z.string() });
+
+export const crmBoardCard = z.object({
+  dealId: z.string(),
+  organizationId: z.string(),
+  organizationName: z.string(),
+  stage: z.enum(CRM_STAGES),
+  contactName: z.string().nullable(),
+  source: z.string().nullable(),
+  followUpOn: z.string().nullable(),
+  nextStep: z.string().nullable(),
+  lifecycle: z.enum(LIFECYCLES),
+});
+export const crmBoardResponse = z.object({ cards: z.array(crmBoardCard) });
+
+export const crmContactRow = z.object({
+  organizationId: z.string(),
+  name: z.string(),
+  lifecycle: z.enum(LIFECYCLES),
+  tags: z.array(z.string()),
+  source: z.string().nullable(),
+  contactName: z.string().nullable(),
+  stage: z.enum(CRM_STAGES).nullable(),
+  followUpOn: z.string().nullable(),
+  lastActivityAt: z.string().nullable(),
+});
+export const crmContactsResponse = z.object({ contacts: z.array(crmContactRow) });
+
+export const crmRecordResponse = z.object({
+  organization: z.object({
+    id: z.string(),
+    name: z.string(),
+    lifecycle: z.enum(LIFECYCLES),
+    source: z.string().nullable(),
+    tags: z.array(z.string()),
+    createdAt: z.string(),
+  }),
+  contacts: z.array(z.object({
+    id: z.string(),
+    name: z.string(),
+    email: z.string().nullable(),
+    title: z.string().nullable(),
+    phone: z.string().nullable(),
+    isMain: z.boolean(),
+  })),
+  deals: z.array(z.object({
+    id: z.string(),
+    title: z.string(),
+    need: z.string().nullable(),
+    stage: z.enum(CRM_STAGES),
+    nextStep: z.string().nullable(),
+    followUpOn: z.string().nullable(),
+    valueEstimate: z.number().nullable(),
+    wonAt: z.string().nullable(),
+  })),
+  timeline: z.array(z.object({
+    id: z.number(),
+    kind: z.enum(['note', 'call', 'email', 'lead_created', 'stage_change']),
+    title: z.string(),
+    body: z.string().nullable(),
+    createdAt: z.string(),
+  })),
+});
+
+/** POST /admin/crm/deals/:id/stage */
+export const moveStageRequest = z.object({ stage: z.enum(CRM_STAGES) });
+/** POST /admin/crm/contacts/:id/notes */
+export const addCrmNoteRequest = z.object({ body: requiredText(4000) });
+/** POST /admin/crm/deals/:id/follow-up */
+export const setFollowUpRequest = z.object({
+  followUpOn: isoDate.nullish().transform((s) => s ?? null),
+  nextStep: optionalText(300),
+});
+export type CrmRecord = z.output<typeof crmRecordResponse>;
+export type CrmBoardCard = z.output<typeof crmBoardCard>;
+export type CrmContactRow = z.output<typeof crmContactRow>;
 
 /** "contacts[0].email" style name of a refused field, as the API reports it. */
 export function fieldName(path: readonly PropertyKey[]): string {

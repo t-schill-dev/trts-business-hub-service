@@ -10,10 +10,14 @@ export interface PersonRecord {
   displayName: string;
 }
 
+export type StaffRole = 'owner' | 'assistant';
+
 export interface AdminRecord {
   id: string;
   authUserId: string | null;
   email: string;
+  /** Missing counts as owner (the first staff account is the owner). */
+  role?: StaffRole;
 }
 
 export type LogEvent =
@@ -119,7 +123,12 @@ export class SupabaseRestDirectory implements Directory {
       `admins?select=*&active=eq.true&email=eq.${encodeURIComponent(email)}`,
     );
     return r
-      ? { id: String(r.id), authUserId: (r.auth_user_id as string | null) ?? null, email: String(r.email) }
+      ? {
+          id: String(r.id),
+          authUserId: (r.auth_user_id as string | null) ?? null,
+          email: String(r.email),
+          role: r.role === 'assistant' ? ('assistant' as const) : ('owner' as const),
+        }
       : null;
   }
 
@@ -128,7 +137,12 @@ export class SupabaseRestDirectory implements Directory {
       `admins?select=*&active=eq.true&auth_user_id=eq.${encodeURIComponent(authUserId)}`,
     );
     return r
-      ? { id: String(r.id), authUserId: (r.auth_user_id as string | null) ?? null, email: String(r.email) }
+      ? {
+          id: String(r.id),
+          authUserId: (r.auth_user_id as string | null) ?? null,
+          email: String(r.email),
+          role: r.role === 'assistant' ? ('assistant' as const) : ('owner' as const),
+        }
       : null;
   }
 
