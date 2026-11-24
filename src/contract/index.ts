@@ -616,6 +616,37 @@ export const setFollowUpRequest = z.object({
   followUpOn: isoDate.nullish().transform((s) => s ?? null),
   nextStep: optionalText(300),
 });
+/** GET /admin/crm/today: open tasks and the deals that have a follow-up date. */
+export const crmTask = z.object({
+  id: z.string(),
+  title: z.string(),
+  dueOn: isoDate.nullable(),
+  done: z.boolean(),
+  organizationId: z.string().nullable(),
+  organizationName: z.string().nullable(),
+});
+export const crmFollowUp = z.object({
+  dealId: z.string(),
+  organizationId: z.string(),
+  organizationName: z.string(),
+  stage: z.enum(CRM_STAGES),
+  followUpOn: isoDate,
+  nextStep: z.string().nullable(),
+});
+export const crmTodayResponse = z.object({ tasks: z.array(crmTask), followUps: z.array(crmFollowUp) });
+
+/** POST /admin/crm/tasks */
+export const addTaskRequest = z.object({
+  title: requiredText(300),
+  dueOn: isoDate.nullish().transform((s) => s ?? null),
+  organizationId: z.string().uuid().nullish().transform((s) => s ?? null),
+});
+export const addTaskResponse = z.object({ id: z.string() });
+/** POST /admin/crm/tasks/:id/done */
+export const setTaskDoneRequest = z.object({ done: z.boolean() });
+
+export type CrmTask = z.output<typeof crmTask>;
+export type CrmFollowUp = z.output<typeof crmFollowUp>;
 export type CrmRecord = z.output<typeof crmRecordResponse>;
 export type CrmBoardCard = z.output<typeof crmBoardCard>;
 export type CrmContactRow = z.output<typeof crmContactRow>;

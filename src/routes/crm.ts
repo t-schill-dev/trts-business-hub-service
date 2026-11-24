@@ -115,3 +115,31 @@ crmRoutes.post(
     return send(c, r, { ...created, status: 'active', invitations }, 201);
   }),
 );
+
+crmRoutes.get(
+  '/today',
+  handle(async (c) => {
+    const r = await c.get('deps').db.rpc('crm_today', { now: nowIso(c) });
+    return send(c, api.crmTodayResponse, r);
+  }),
+);
+
+crmRoutes.post(
+  '/tasks',
+  requireOwner,
+  handle(async (c) => {
+    const b = await body(c, api.addTaskRequest);
+    const r = await c.get('deps').db.rpc('crm_add_task', { adminId: adminId(c), ...b });
+    return send(c, api.addTaskResponse, r, 201);
+  }),
+);
+
+crmRoutes.post(
+  '/tasks/:id/done',
+  requireOwner,
+  handle(async (c) => {
+    const b = await body(c, api.setTaskDoneRequest);
+    await c.get('deps').db.rpc('crm_set_task_done', { adminId: adminId(c), taskId: pathId(c), done: b.done, now: nowIso(c) });
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
