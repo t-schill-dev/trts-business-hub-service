@@ -23,6 +23,7 @@ adminConsoleRoutes.use('/notes/*', requireAdmin, requireAal2);
 adminConsoleRoutes.use('/templates/*', requireAdmin, requireAal2);
 adminConsoleRoutes.use('/steps/*', requireAdmin, requireAal2);
 adminConsoleRoutes.use('/signing-counter', requireAdmin, requireAal2);
+adminConsoleRoutes.use('/documenso/*', requireAdmin, requireAal2);
 adminConsoleRoutes.use('/upload-items/*', requireAdmin, requireAal2);
 
 const adminId = (c: Ctx) => c.get('admin')!.id;
@@ -391,6 +392,15 @@ adminConsoleRoutes.get(
     const page = await c.get('deps').db.rpc('admin_get_client', { organizationId, now: nowIso(c) });
     if (!page) return c.json({ error: 'not_found' }, 404);
     return signingCounter(c);
+  }),
+);
+
+/** Documents signed through Documenso, counted from the webhook events (admin console). */
+adminConsoleRoutes.get(
+  '/documenso/counts',
+  handle(async (c) => {
+    const counts = await c.get('deps').db.rpc<Record<string, unknown>>('documenso_counts', { now: nowIso(c) });
+    return send(c, api.documensoCountsResponse, counts as api.DocumensoCounts);
   }),
 );
 

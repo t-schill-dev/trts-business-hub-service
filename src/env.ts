@@ -6,6 +6,12 @@ export interface Bindings {
   SUPABASE_SERVICE_KEY: string;
   /** Secret. Resend API key for welcome emails; invitations are refused without it. */
   RESEND_API_KEY?: string;
+  /**
+   * Secret. Shared secret Documenso sends in the X-Documenso-Secret header of
+   * each webhook call (set it in Documenso's webhook settings too). Without it
+   * the webhook refuses every call.
+   */
+  DOCUMENSO_WEBHOOK_SECRET?: string;
   // Public config, set in wrangler.jsonc "vars" and read through src/config.ts.
   PORTAL_URL: string;
   /** Sender of welcome emails, on the domain verified in Resend. */
