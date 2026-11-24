@@ -111,3 +111,9 @@ export const requireAal2: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (c.get('session').aal !== 'aal2') return c.json({ error: 'second_step_required' }, 403);
   await next();
 };
+
+/** Changes to CRM records: the owner only. The assistant reads everything and changes nothing. */
+export const requireOwner: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if ((c.get('admin')?.role ?? 'owner') !== 'owner') return c.json({ error: 'forbidden' }, 403);
+  await next();
+};

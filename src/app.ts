@@ -13,6 +13,7 @@ import { meRoutes } from './routes/me';
 import { clientStepsRoutes } from './routes/clientSteps';
 import { adminRoutes } from './routes/admin';
 import { adminConsoleRoutes } from './routes/adminConsole';
+import { crmRoutes } from './routes/crm';
 
 /** Everything the API needs from the outside world, so tests can replace it. */
 export interface Deps {
@@ -54,6 +55,7 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
   protectedApi.route('/me', clientStepsRoutes);
   protectedApi.route('/admin', adminRoutes);
   protectedApi.route('/admin', adminConsoleRoutes);
+  protectedApi.route('/admin/crm', crmRoutes);
   app.route('/api', protectedApi);
 
   app.notFound((c) => c.json({ error: 'not_found' }, 404));

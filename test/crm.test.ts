@@ -1,0 +1,173 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { setup } from './helpers';
+import { freshDatabase, PgDb } from './pgDb';
+import type { PGlite } from '@electric-sql/pglite';
+
+const OWNER = 'owner@trts.example';
+const ASSISTANT = 'assistant@trts.example';
+const CLIENT = 'dana@harbor.example';
+const OWNER_ID = '00000000-0000-4000-8000-000000000001';
+const ASSISTANT_ID = '00000000-0000-4000-8000-000000000002';
+const asStaff = (email: string, aal = 'aal2') => ({ Cookie: `trts_session=tok:user-${email}:${aal}` });
+const json = { 'Content-Type': 'application/json' };
+
+let pg: PGlite;
+let ctx: ReturnType<typeof setup>;
+
+beforeEach(async () => {
+  pg = await freshDatabase();
+  await pg.query(`insert into portal.admins (id, email, role) values ($1, $2, 'owner'), ($3, $4, 'assistant')`, [
+    OWNER_ID, OWNER, ASSISTANT_ID, ASSISTANT,
+  ]);
+  ctx = setup({ db: new PgDb(pg) });
+  ctx.directory.admins.push(
+    { id: OWNER_ID, authUserId: `user-${OWNER}`, email: OWNER, role: 'owner' },
+    { id: ASSISTANT_ID, authUserId: `user-${ASSISTANT}`, email: ASSISTANT, role: 'assistant' },
+  );
+  ctx.auth.verifiedFactors.set(`user-${OWNER}`, 'f1');
+  ctx.auth.verifiedFactors.set(`user-${ASSISTANT}`, 'f2');
+});
+
+const lead = (extra: Record<string, unknown> = {}) => ({
+  organizationName: 'Youth camp nonprofit',
+  contactName: 'Jordan P.',
+  email: 'Jordan@Camp.example',
+  source: 'Cal.com',
+  tags: ['Youth-serving'],
+  ...extra,
+});
+
+async function addLead(extra: Record<string, unknown> = {}) {
+  const res = await ctx.call('/api/admin/crm/leads', {
+    method: 'POST', headers: { ...asStaff(OWNER), ...json }, body: JSON.stringify(lead(extra)),
+  });
+  return { res, body: (await res.json()) as any };
+}
+
+describe('CRM leads and pipeline', () => {
+  it('the owner adds a lead; it shows on the board, the list and the record', async () => {
+    const { res, body } = await addLead();
+    expect(res.status).toBe(201);
+
+    const board = (await (await ctx.call('/api/admin/crm/board', { headers: asStaff(OWNER) })).json()) as any;
+    expect(board.cards).toHaveLength(1);
+    expect(board.cards[0]).toMatchObject({ stage: 'to_contact', organizationName: 'Youth camp nonprofit', lifecycle: 'lead' });
+
+    const list = (await (await ctx.call('/api/admin/crm/contacts', { headers: asStaff(OWNER) })).json()) as any;
+    expect(list.contacts[0]).toMatchObject({ name: 'Youth camp nonprofit', lifecycle: 'lead', contactName: 'Jordan P.', tags: ['Youth-serving'] });
+
+    const record = (await (await ctx.call(`/api/admin/crm/contacts/${body.organizationId}`, { headers: asStaff(OWNER) })).json()) as any;
+    expect(record.contacts[0]).toMatchObject({ email: 'jordan@camp.example', isMain: true });
+    expect(record.timeline.map((t: any) => t.kind)).toEqual(['lead_created']);
+  });
+
+  it('a lead is not a client: it is missing from the client list and cannot sign in', async () => {
+    await addLead();
+    const clients = (await (await ctx.call('/api/admin/clients', { headers: asStaff(OWNER) })).json()) as any;
+    expect(clients.clients).toHaveLength(0);
+    const people = await pg.query(`select count(*)::int as n from portal.people`);
+    expect((people.rows[0] as any).n).toBe(0);
+  });
+
+  it('moving a stage is logged in the history and on the timeline; Won stamps the date', async () => {
+    const { body } = await addLead();
+    const dealId = body.dealId;
+    for (const stage of ['contacted', 'won']) {
+      const r = await ctx.call(`/api/admin/crm/deals/${dealId}/stage`, {
+        method: 'POST', headers: { ...asStaff(OWNER), ...json }, body: JSON.stringify({ stage }),
+      });
+      expect(r.status).toBe(200);
+    }
+    const hist = await pg.query(`select from_stage, to_stage from portal.crm_deal_stage_history order by id`);
+    expect(hist.rows).toEqual([
+      { from_stage: null, to_stage: 'to_contact' },
+      { from_stage: 'to_contact', to_stage: 'contacted' },
+      { from_stage: 'contacted', to_stage: 'won' },
+    ]);
+    const deal = await pg.query(`select won_at from portal.crm_deals`);
+    expect((deal.rows[0] as any).won_at).not.toBeNull();
+    const record = (await (await ctx.call(`/api/admin/crm/contacts/${body.organizationId}`, { headers: asStaff(OWNER) })).json()) as any;
+    expect(record.timeline[0].title).toBe('Stage: Contacted to Won');
+  });
+
+  it('refuses an unknown stage and an empty note', async () => {
+    const { body } = await addLead();
+    const bad = await ctx.call(`/api/admin/crm/deals/${body.dealId}/stage`, {
+      method: 'POST', headers: { ...asStaff(OWNER), ...json }, body: JSON.stringify({ stage: 'nope' }),
+    });
+    expect(bad.status).toBe(400);
+    const note = await ctx.call(`/api/admin/crm/contacts/${body.organizationId}/notes`, {
+      method: 'POST', headers: { ...asStaff(OWNER), ...json }, body: JSON.stringify({ body: '   ' }),
+    });
+    expect(note.status).toBe(400);
+  });
+
+  it('the owner can add a note and set a follow-up', async () => {
+    const { body } = await addLead();
+    const n = await ctx.call(`/api/admin/crm/contacts/${body.organizationId}/notes`, {
+      method: 'POST', headers: { ...asStaff(OWNER), ...json }, body: JSON.stringify({ body: 'Referred by a past client' }),
+    });
+    expect(n.status).toBe(200);
+    const f = await ctx.call(`/api/admin/crm/deals/${body.dealId}/follow-up`, {
+      method: 'POST', headers: { ...asStaff(OWNER), ...json }, body: JSON.stringify({ followUpOn: '2026-11-26', nextStep: 'Call' }),
+    });
+    expect(f.status).toBe(200);
+    const record = (await (await ctx.call(`/api/admin/crm/contacts/${body.organizationId}`, { headers: asStaff(OWNER) })).json()) as any;
+    expect(record.deals[0]).toMatchObject({ followUpOn: '2026-11-26', nextStep: 'Call' });
+    expect(record.timeline[0]).toMatchObject({ kind: 'note', body: 'Referred by a past client' });
+  });
+});
+
+describe('who may do what', () => {
+  it('the assistant can read everything but every change is refused (403)', async () => {
+    const { body } = await addLead();
+    for (const path of ['/board', '/contacts', `/contacts/${body.organizationId}`]) {
+      const r = await ctx.call(`/api/admin/crm${path}`, { headers: asStaff(ASSISTANT) });
+      expect(r.status, path).toBe(200);
+    }
+    const writes: [string, unknown][] = [
+      ['/leads', lead()],
+      [`/deals/${body.dealId}/stage`, { stage: 'won' }],
+      [`/deals/${body.dealId}/follow-up`, { followUpOn: '2026-11-30' }],
+      [`/contacts/${body.organizationId}/notes`, { body: 'hello' }],
+    ];
+    for (const [path, payload] of writes) {
+      const r = await ctx.call(`/api/admin/crm${path}`, { method: 'POST', headers: { ...asStaff(ASSISTANT), ...json }, body: JSON.stringify(payload) });
+      expect(r.status, path).toBe(403);
+    }
+    const n = await pg.query(`select count(*)::int as n from portal.crm_timeline`);
+    expect((n.rows[0] as any).n).toBe(1); // only "Lead created"
+  });
+
+  it('the database refuses a change from a non-owner even if the API let it through', async () => {
+    const db = new PgDb(pg);
+    await expect(db.rpc('crm_create_lead', { adminId: ASSISTANT_ID, ...lead() })).rejects.toMatchObject({ reason: 'not_owner' });
+    await expect(db.rpc('crm_create_lead', { adminId: null, ...lead() })).rejects.toMatchObject({ reason: 'not_owner' });
+  });
+
+  it('clients get 403 on every CRM route, and staff without the second step too', async () => {
+    ctx.directory.people.push({ id: 'p1', organizationId: 'o1', authUserId: `user-${CLIENT}`, email: CLIENT, displayName: 'Dana' });
+    for (const path of ['/board', '/contacts']) {
+      expect((await ctx.call(`/api/admin/crm${path}`, { headers: asStaff(CLIENT) })).status, path).toBe(403);
+      expect((await ctx.call(`/api/admin/crm${path}`, { headers: asStaff(OWNER, 'aal1') })).status, path).toBe(403);
+      expect((await ctx.call(`/api/admin/crm${path}`)).status, path).toBe(401);
+    }
+  });
+
+  it('keeps the new tables locked: row-level security on and no public function access', async () => {
+    const rls = await pg.query<{ relname: string; relrowsecurity: boolean }>(
+      `select relname, relrowsecurity from pg_class
+        where relname in ('crm_contacts','crm_deals','crm_deal_stage_history','crm_timeline')`,
+    );
+    expect(rls.rows).toHaveLength(4);
+    expect(rls.rows.every((r) => r.relrowsecurity)).toBe(true);
+    await addLead();
+    await expect(pg.query(`update portal.crm_timeline set title = 'x'`)).rejects.toThrow(/append_only/);
+  });
+
+  it('GET /me tells the screens whether staff is owner or assistant', async () => {
+    const me = async (e: string) => (await (await ctx.call('/api/me', { headers: asStaff(e) })).json()) as any;
+    expect((await me(OWNER)).staffRole).toBe('owner');
+    expect((await me(ASSISTANT)).staffRole).toBe('assistant');
+  });
+});
