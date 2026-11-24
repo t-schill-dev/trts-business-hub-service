@@ -17,10 +17,10 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20260101.0",
-    "@electric-sql/pglite": "^0.3.0",
+    "@electric-sql/pglite": "^0.5.16",
     "@types/node": "^22.20.5",
     "typescript": "^5.9.0",
     "vitest": "^4.1.0",
-    "wrangler": "^4.160.1"
+    "wrangler": "^4.162.0"
   }
 }
