@@ -350,6 +350,9 @@ export const createClientResponse = z.object({
   invitationError: z.string().optional(),
 });
 
+/** POST /admin/crm/contacts/:id/invite: turns a lead into a client (same body as Add client). */
+export const inviteLeadRequest = createClientRequest;
+
 export const okResponse = ok;
 
 /** Comments on a step (optional per step). Replies to the client and the owner read the same list. */
@@ -597,7 +600,7 @@ export const crmRecordResponse = z.object({
   })),
   timeline: z.array(z.object({
     id: z.number(),
-    kind: z.enum(['note', 'call', 'email', 'lead_created', 'stage_change']),
+    kind: z.enum(['note', 'call', 'email', 'lead_created', 'stage_change', 'invited']),
     title: z.string(),
     body: z.string().nullable(),
     createdAt: z.string(),
