@@ -104,6 +104,18 @@ describe('Cal.com webhook', () => {
     expect(((await ping.json()) as any).stored).toBe(false);
   });
 
+  it("answers Cal.com's own test ping (a payload with no booking id) with 200", async () => {
+    const body = JSON.stringify({
+      triggerEvent: 'PING',
+      createdAt: '2026-11-25T00:00:00Z',
+      payload: { type: 'Test', title: 'Test trigger event', startTime: '2026-11-25T00:00:00Z', attendees: [{ email: 'a@b.example', name: 'Test' }] },
+    });
+    const r = await send(body);
+    expect(r.status).toBe(200);
+    expect(((await r.json()) as any).stored).toBe(false);
+    expect((await pg.query(`select count(*)::int as n from portal.organizations`)).rows[0]).toMatchObject({ n: 0 });
+  });
+
   it('Today lists the booked call', async () => {
     const soon = '2026-11-12T16:00:00Z'; // an hour after the test clock (2026-11-12 15:00)
     await send(event('BOOKING_CREATED', { startTime: soon }));
