@@ -12,6 +12,11 @@ export interface Bindings {
    * the webhook refuses every call.
    */
   DOCUMENSO_WEBHOOK_SECRET?: string;
+  /**
+   * Secret. Cal.com signs each webhook body with this (HMAC SHA-256, sent in
+   * the x-cal-signature-256 header). Without it the Cal.com webhook refuses every call.
+   */
+  CALCOM_WEBHOOK_SECRET?: string;
   // Public config, set in wrangler.jsonc "vars" and read through src/config.ts.
   PORTAL_URL: string;
   /** Sender of welcome emails, on the domain verified in Resend. */
