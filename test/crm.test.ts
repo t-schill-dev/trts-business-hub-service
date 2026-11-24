@@ -171,3 +171,67 @@ describe('who may do what', () => {
     expect((await me(ASSISTANT)).staffRole).toBe('assistant');
   });
 });
+
+describe('Invite to portal', () => {
+  async function inviteBody(send: boolean, overrides: Record<string, unknown> = {}) {
+    const t = (await (await ctx.call('/api/admin/templates/default', { headers: asStaff(OWNER) })).json()) as any;
+    return {
+      organization: { name: 'Youth camp nonprofit', peopleLimit: 3 },
+      project: { name: 'Staff training course' },
+      contacts: [{ displayName: 'Jordan P.', email: 'jordan@camp.example' }],
+      approverIndex: 0,
+      links: {},
+      steps: t.items,
+      send,
+      ...overrides,
+    };
+  }
+  const invite = (orgId: string, payload: unknown, who = OWNER) =>
+    ctx.call(`/api/admin/crm/contacts/${orgId}/invite`, {
+      method: 'POST', headers: { ...asStaff(who), ...json }, body: JSON.stringify(payload),
+    });
+
+  it('a draft makes the lead a client, wins the deal and gives no one access yet', async () => {
+    const { body } = await addLead();
+    const r = await invite(body.organizationId, await inviteBody(false));
+    expect(r.status).toBe(201);
+    expect(((await r.json()) as any).status).toBe('draft');
+
+    const org = await pg.query(`select lifecycle, status from portal.organizations where id = $1`, [body.organizationId]);
+    expect(org.rows[0]).toMatchObject({ lifecycle: 'client', status: 'draft' });
+    const deal = await pg.query(`select stage, won_at from portal.crm_deals`);
+    expect((deal.rows[0] as any).stage).toBe('won');
+    expect((deal.rows[0] as any).won_at).not.toBeNull();
+    const people = await pg.query(`select invited_at from portal.people`);
+    expect(people.rows).toEqual([{ invited_at: null }]);
+    expect(ctx.mailer && (ctx.mailer as any).sent).toHaveLength(0);
+
+    const record = (await (await ctx.call(`/api/admin/crm/contacts/${body.organizationId}`, { headers: asStaff(OWNER) })).json()) as any;
+    expect(record.organization.lifecycle).toBe('client');
+    expect(record.timeline[0].kind).toBe('invited');
+  });
+
+  it('with send, the welcome email goes out and the client becomes active', async () => {
+    const { body } = await addLead();
+    const r = await invite(body.organizationId, await inviteBody(true));
+    const out = (await r.json()) as any;
+    expect(out.status).toBe('active');
+    expect(out.invitations[0].result).toBe('sent');
+    expect((ctx.mailer as any).sent).toHaveLength(1);
+    const clients = (await (await ctx.call('/api/admin/clients', { headers: asStaff(OWNER) })).json()) as any;
+    expect(clients.clients).toHaveLength(1);
+  });
+
+  it('refuses the assistant, a client that is not a lead, and an email already in use', async () => {
+    const { body } = await addLead();
+    expect((await invite(body.organizationId, await inviteBody(false), ASSISTANT)).status).toBe(403);
+    expect((await invite(body.organizationId, await inviteBody(false))).status).toBe(201);
+    expect((await invite(body.organizationId, await inviteBody(false))).status).toBe(409); // no longer a lead
+
+    const other = await addLead({ organizationName: 'Second camp' });
+    const dup = await invite(other.body.organizationId, await inviteBody(false));
+    expect(dup.status).toBe(409); // jordan@camp.example is taken by the first client
+    const org = await pg.query(`select lifecycle from portal.organizations where id = $1`, [other.body.organizationId]);
+    expect((org.rows[0] as any).lifecycle).toBe('lead'); // the failed attempt left nothing behind
+  });
+});

@@ -3,6 +3,7 @@ import type { AppEnv } from '../app';
 import { requireAal2, requireAdmin, requireOwner } from '../middleware';
 import { body, handle, nowIso, pathId, send, type Ctx } from '../lib/http';
 import * as api from '../contract';
+import { invite, type InviteTarget } from './adminConsole';
 
 // CRM Phase 1: leads, contacts, deals and the pipeline.
 // Every route: signed-in staff AND authenticator step done (aal2). Reads are for
@@ -76,5 +77,41 @@ crmRoutes.post(
     const b = await body(c, api.addCrmNoteRequest);
     await c.get('deps').db.rpc('crm_add_note', { adminId: adminId(c), organizationId: pathId(c), body: b.body });
     return send(c, api.okResponse, { ok: true });
+  }),
+);
+
+/**
+ * Invite to portal: a lead becomes a client. Creates the people, project and
+ * onboarding steps, marks the deal Won, and (with send: true) sends the welcome
+ * emails. Same body as Add client; the lead's organization is reused.
+ */
+crmRoutes.post(
+  '/contacts/:id/invite',
+  requireOwner,
+  handle(async (c) => {
+    const b = await body(c, api.inviteLeadRequest);
+    if (b.contacts.length > b.organization.peopleLimit) return c.json({ error: 'people_limit' }, 409);
+    const steps = b.steps.map((s) => ({
+      ...s,
+      link: s.link ?? (s.linkSlot ? (b.links[s.linkSlot] ?? null) : null),
+      signingProvider: s.linkSlot === 'agreement' ? b.signingProvider : null,
+    }));
+    const { db, mailer } = c.get('deps');
+    const created = await db.rpc<{ organizationId: string; projectId: string }>('crm_invite_lead', {
+      adminId: adminId(c),
+      organizationId: pathId(c),
+      organization: b.organization,
+      project: b.project,
+      contacts: b.contacts,
+      approverIndex: b.approverIndex,
+      steps,
+      now: nowIso(c),
+    });
+    const r = api.createClientResponse;
+    if (!b.send) return send(c, r, { ...created, status: 'draft' }, 201);
+    if (!mailer) return send(c, r, { ...created, status: 'draft', invitationError: 'email_not_configured' }, 201);
+    const targets = await db.rpc<InviteTarget[]>('admin_invite_targets', { organizationId: created.organizationId });
+    const invitations = await invite(c, targets);
+    return send(c, r, { ...created, status: 'active', invitations }, 201);
   }),
 );

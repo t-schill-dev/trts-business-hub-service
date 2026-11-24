@@ -45,7 +45,7 @@ async function confirmAuthenticator(c: Ctx, code: string): Promise<boolean> {
   return true;
 }
 
-interface InviteTarget {
+export interface InviteTarget {
   personId: string;
   organizationId: string;
   email: string;
@@ -62,7 +62,7 @@ type InviteResult = api.InviteResult;
  * welcome email, then open sign-in for them. A person counts as invited only
  * once the email went out.
  */
-async function invite(c: Ctx, targets: InviteTarget[]): Promise<InviteResult[]> {
+export async function invite(c: Ctx, targets: InviteTarget[]): Promise<InviteResult[]> {
   const { auth, directory, mailer, db, now } = c.get('deps');
   if (!mailer) throw new DbError('email_not_configured');
   const results: InviteResult[] = [];
