@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../app';
-import { requireAal2, requireAdmin } from '../middleware';
+import { requireAal2, requireAdmin, requireOwner } from '../middleware';
 import { setSessionCookies } from '../lib/cookies';
 import { DbError } from '../lib/db';
 import { body, handle, nowIso, pathId, send, type Ctx } from '../lib/http';
@@ -25,6 +25,8 @@ adminConsoleRoutes.use('/steps/*', requireAdmin, requireAal2);
 adminConsoleRoutes.use('/signing-counter', requireAdmin, requireAal2);
 adminConsoleRoutes.use('/documenso/*', requireAdmin, requireAal2);
 adminConsoleRoutes.use('/upload-items/*', requireAdmin, requireAal2);
+adminConsoleRoutes.use('/staff', requireAdmin, requireAal2);
+adminConsoleRoutes.use('/staff/*', requireAdmin, requireAal2);
 
 const adminId = (c: Ctx) => c.get('admin')!.id;
 
@@ -516,5 +518,51 @@ adminConsoleRoutes.post(
     await body(c, api.movePhaseRequest);
     await c.get('deps').db.rpc('admin_move_to_project_phase', { adminId: adminId(c), projectId });
     return send(c, api.okResponse, { ok: true });
+  }),
+);
+
+// -------------------------------------------------------------- team and roles
+
+/** Settings, Team and roles: who has staff access. Both roles can read it. */
+adminConsoleRoutes.get(
+  '/staff',
+  handle(async (c) => {
+    const rows = await c.get('deps').db.rpc<Omit<api.StaffMember, 'you'>[]>('staff_list', {});
+    const me = adminId(c);
+    return send(c, api.staffListResponse, { staff: rows.map((r) => ({ ...r, you: r.id === me })) });
+  }),
+);
+
+/** Add the assistant. They sign in with an email code and must set up an authenticator app first. */
+adminConsoleRoutes.post(
+  '/staff',
+  requireOwner,
+  handle(async (c) => {
+    const b = await body(c, api.addAssistantRequest);
+    if (!(await confirmAuthenticator(c, b.totpCode))) return c.json({ error: 'authenticator_code_wrong' }, 401);
+    const r = await c.get('deps').db.rpc('staff_add_assistant', { adminId: adminId(c), email: b.email });
+    return send(c, api.addAssistantResponse, r, 201);
+  }),
+);
+
+/** Remove the assistant's access: takes effect on their next request, and their sessions are ended. */
+adminConsoleRoutes.post(
+  '/staff/:id/remove',
+  requireOwner,
+  handle(async (c) => {
+    const staffId = pathId(c);
+    const b = await body(c, api.removeStaffRequest);
+    if (!(await confirmAuthenticator(c, b.totpCode))) return c.json({ error: 'authenticator_code_wrong' }, 401);
+    const { db, auth } = c.get('deps');
+    const { authUserId } = await db.rpc<{ authUserId: string | null }>('staff_remove', { adminId: adminId(c), staffId });
+    let signedOut = true;
+    if (authUserId) {
+      try {
+        await auth.signOutEverywhere(authUserId);
+      } catch {
+        signedOut = false;
+      }
+    }
+    return send(c, api.removePersonResponse, { ok: true, signedOut });
   }),
 );

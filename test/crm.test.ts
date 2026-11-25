@@ -410,3 +410,50 @@ describe('CRM and portal as one record', () => {
     expect((await ctx.call(`/api/admin/clients/${orgId}/preview`, { headers: { Cookie: `trts_session=tok:user-${CLIENT}:aal1` } })).status).toBeGreaterThanOrEqual(401);
   });
 });
+
+describe('Settings: team and roles', () => {
+  const post = (path: string, payload: unknown, who = OWNER) =>
+    ctx.call(`/api/admin${path}`, { method: 'POST', headers: { ...asStaff(who), ...json }, body: JSON.stringify(payload) });
+  const list = async (who = OWNER) => (await (await ctx.call('/api/admin/staff', { headers: asStaff(who) })).json()) as any;
+
+  it('both roles see the team; the owner is first and marked as you', async () => {
+    const o = await list();
+    expect(o.staff.map((s: any) => [s.email, s.role, s.you])).toEqual([
+      [OWNER, 'owner', true], [ASSISTANT, 'assistant', false],
+    ]);
+    expect((await list(ASSISTANT)).staff.find((s: any) => s.you).role).toBe('assistant');
+  });
+
+  it('the owner adds and removes an assistant with the authenticator code; the assistant cannot', async () => {
+    expect((await post('/staff', { email: 'helper@trts.example', totpCode: '123456' }, ASSISTANT)).status).toBe(403);
+    expect((await post('/staff', { email: 'helper@trts.example', totpCode: '000000' })).status).toBe(401);
+    const added = await post('/staff', { email: 'Helper@TRTS.example', totpCode: '123456' });
+    expect(added.status).toBe(201);
+    const id = ((await added.json()) as any).id;
+    expect((await list()).staff.find((s: any) => s.id === id)).toMatchObject({ email: 'helper@trts.example', role: 'assistant', active: true, hasSignedIn: false });
+    expect((await post('/staff', { email: 'helper@trts.example', totpCode: '123456' })).status).toBe(409);
+
+    expect((await post(`/staff/${id}/remove`, { totpCode: '123456' }, ASSISTANT)).status).toBe(403);
+    expect((await post(`/staff/${id}/remove`, { totpCode: '123456' })).status).toBe(200);
+    expect((await list()).staff.find((s: any) => s.id === id).active).toBe(false);
+    // adding the same email again gives access back on the same row
+    const again = await post('/staff', { email: 'helper@trts.example', totpCode: '123456' });
+    expect(((await again.json()) as any).id).toBe(id);
+  });
+
+  it('refuses removing the owner and an email that belongs to a client', async () => {
+    expect((await post(`/staff/${OWNER_ID}/remove`, { totpCode: '123456' })).status).toBe(403);
+    const org = await pg.query<{ id: string }>(`insert into portal.organizations (name) values ('Harbor') returning id`);
+    await pg.query(`insert into portal.people (organization_id, email) values ($1, $2)`, [org.rows[0]!.id, CLIENT]);
+    expect((await post('/staff', { email: CLIENT, totpCode: '123456' })).status).toBe(409);
+  });
+});
+
+describe('Portal events on the timeline', () => {
+  it('include client actions such as a step skipped or a document received', async () => {
+    const r = await pg.query<{ ok: boolean }>(
+      `select portal.crm_portal_event('step_skipped') and portal.crm_portal_event('item_received')
+          and not portal.crm_portal_event('crm_note_added') as ok`);
+    expect(r.rows[0]!.ok).toBe(true);
+  });
+});
