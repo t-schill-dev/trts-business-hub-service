@@ -17,6 +17,11 @@ export interface Bindings {
    * the x-cal-signature-256 header). Without it the Cal.com webhook refuses every call.
    */
   CALCOM_WEBHOOK_SECRET?: string;
+  /**
+   * "on" turns on test mode, only together with ENVIRONMENT=local on
+   * localhost (set both in .dev.vars on your computer; see src/lib/testMode.ts).
+   */
+  TEST_MODE?: string;
   // Public config, set in wrangler.jsonc "vars" and read through src/config.ts.
   PORTAL_URL: string;
   /** Sender of welcome emails, on the domain verified in Resend. */
@@ -43,4 +48,6 @@ export interface Variables {
   accessToken: string;
   person: PersonRecord | null;
   admin: AdminRecord | null;
+  /** True when this request is signed in through test mode. */
+  testMode?: boolean;
 }

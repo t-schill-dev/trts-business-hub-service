@@ -6,6 +6,7 @@ import {
   readRefreshCookie,
   setSessionCookies,
 } from './lib/cookies';
+import { clearTestCookie, readClaim, readTestCookie, signingKey, testModeAllowed } from './lib/testMode';
 
 export const securityHeaders: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
@@ -51,6 +52,33 @@ export const requireJsonForWrites: MiddlewareHandler<AppEnv> = async (c, next) =
  */
 export const requireSession: MiddlewareHandler<AppEnv> = async (c, next) => {
   const deps = c.get('deps');
+
+  // Test mode (your own computer only, see src/lib/testMode.ts). Anywhere
+  // else the test cookie is ignored and normal sign-in applies.
+  const testValue = readTestCookie(c);
+  if (testValue) {
+    const claim = testModeAllowed(c.env, c.req.url)
+      ? await readClaim(signingKey(c.env), testValue, deps.now().getTime())
+      : null;
+    if (!claim) {
+      clearTestCookie(c);
+    } else {
+      // Still checked against the database on every request, like a real session.
+      const person = claim.kind === 'person' ? await deps.directory.findActivePersonByEmail(claim.email) : null;
+      const admin = claim.kind === 'admin' ? await deps.directory.findActiveAdminByEmail(claim.email) : null;
+      const who = person ?? admin;
+      if (!who) {
+        clearTestCookie(c);
+        return c.json({ error: 'access_removed' }, 403);
+      }
+      c.set('session', { authUserId: who.authUserId ?? `test-mode:${who.id}`, email: who.email, aal: admin ? 'aal2' : 'aal1' });
+      c.set('accessToken', '');
+      c.set('person', person);
+      c.set('admin', admin);
+      c.set('testMode', true);
+      return next();
+    }
+  }
   let token = readAccessCookie(c);
   let session = token ? await deps.verifyToken(token) : null;
 

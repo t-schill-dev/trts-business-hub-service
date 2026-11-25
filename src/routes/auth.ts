@@ -8,7 +8,10 @@ import {
 
 import { DAILY_CODE_CAP } from '../policy';
 import { limitSignInRequests } from '../middleware';
-import { requestCodeRequest, verifyCodeRequest } from '../contract';
+import { requestCodeRequest, testSignInRequest, testSignInResponse, verifyCodeRequest } from '../contract';
+import { checked } from '../lib/validate';
+import { TEST_MODE_SECONDS } from '../policy';
+import { clearTestCookie, setTestCookie, signClaim, signingKey, testModeAllowed } from '../lib/testMode';
 
 const NEUTRAL = {
   message: 'If this email has access, a code is on its way.',
@@ -17,6 +20,7 @@ const NEUTRAL = {
 export const authRoutes = new Hono<AppEnv>();
 authRoutes.use('/request-code', limitSignInRequests);
 authRoutes.use('/verify-code', limitSignInRequests);
+authRoutes.use('/test-sign-in', limitSignInRequests);
 
 /**
  * Always answers the same way, whether or not the email is invited, so the
@@ -83,7 +87,32 @@ authRoutes.post('/verify-code', async (c) => {
   return c.json({ role: admin ? 'admin' : 'client' });
 });
 
+/**
+ * Test mode only (ENVIRONMENT=local, TEST_MODE=on, localhost; see src/lib/testMode.ts).
+ * Signs in an active person or admin by email without the code or the
+ * authenticator. Answers 404 wherever test mode is off, as if it did not exist.
+ */
+authRoutes.post('/test-sign-in', async (c) => {
+  if (!testModeAllowed(c.env, c.req.url)) return c.json({ error: 'not_found' }, 404);
+  const { directory, now } = c.get('deps');
+  const parsed = testSignInRequest.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'invalid_input' }, 400);
+  const { email } = parsed.data;
+
+  const person = await directory.findActivePersonByEmail(email);
+  const admin = person ? null : await directory.findActiveAdminByEmail(email);
+  if (!person && !admin) return c.json({ error: 'invalid_code' }, 401);
+
+  const exp = Math.floor(now().getTime() / 1000) + TEST_MODE_SECONDS;
+  setTestCookie(c, await signClaim(signingKey(c.env), { kind: person ? 'person' : 'admin', email, exp }));
+  // A real session cookie from an earlier sign-in would be confusing next to it.
+  clearSessionCookies(c);
+  console.log('test mode sign-in:', person ? 'client' : 'admin');
+  return c.json(checked(testSignInResponse, { role: admin ? 'admin' : 'client' }));
+});
+
 authRoutes.post('/sign-out', async (c) => {
+  clearTestCookie(c);
   const { directory, verifyToken } = c.get('deps');
   const token = readAccessCookie(c);
   const session = token ? await verifyToken(token) : null;

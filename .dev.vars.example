@@ -6,3 +6,5 @@ SUPABASE_ANON_KEY=
 SUPABASE_SERVICE_KEY=
 RESEND_API_KEY=
 PORTAL_URL=http://localhost:5173
+# Test mode (sign in without code or authenticator, this computer only). Remove to turn off.
+TEST_MODE=on
