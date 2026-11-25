@@ -20,7 +20,7 @@
     "@electric-sql/pglite": "^0.5.16",
     "@types/node": "^22.20.5",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.0",
+    "vitest": "^5.1.1",
     "wrangler": "^4.162.0"
   }
 }
