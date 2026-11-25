@@ -2,6 +2,7 @@ import { fill, type Values } from '../emails/fill';
 import { renderHtml, renderText, type EmailContent } from '../emails/layout';
 import { WELCOME_COPY } from '../emails/welcome.copy';
 import { TEAM_ALERT_COPY } from '../emails/teamAlert.copy';
+import { LEAD_ALERT_COPY } from '../emails/leadAlert.copy';
 
 // Welcome emails through Resend's API. The sign-in codes themselves are still
 // sent by Supabase (through Resend SMTP); this is only for invitations.
@@ -23,9 +24,23 @@ export interface TeamAlertEmail {
   idempotencyKey: string;
 }
 
+export interface LeadAlertEmail {
+  to: string;
+  /** true: a new lead; false: a message added to a known contact. */
+  created: boolean;
+  name: string;
+  organization: string | null;
+  /** Where it came from, in words ("the website form", "the price estimator", a tracked link). */
+  source: string;
+  organizationId: string;
+  /** Same key = Resend sends it once, even if the request is retried. */
+  idempotencyKey: string;
+}
+
 export interface Mailer {
   sendWelcome(mail: WelcomeEmail): Promise<void>;
   sendTeamAlert(mail: TeamAlertEmail): Promise<void>;
+  sendLeadAlert(mail: LeadAlertEmail): Promise<void>;
 }
 
 /** The parts of the email that come from config (src/config.ts). */
@@ -80,6 +95,25 @@ export function teamAlertEmail(mail: TeamAlertEmail, brand: MailBranding) {
   return { subject: mail.mentioned ? c.subjectMentioned : c.subject, text: renderText(content), html: renderHtml(content) };
 }
 
+/** Subject, plain text and HTML of the new website message alert. Wording: src/emails/leadAlert.copy.ts. */
+export function leadAlertEmail(mail: LeadAlertEmail, brand: MailBranding) {
+  const values: Values = {
+    name: mail.name.trim(),
+    organization: mail.organization?.trim() ? ` (${mail.organization.trim()})` : '',
+    source: mail.source,
+    brandName: brand.brandName,
+  };
+  const c = LEAD_ALERT_COPY;
+  const content: EmailContent = {
+    greeting: c.greeting,
+    intro: fill(mail.created ? c.introNew : c.introKnown, values),
+    sections: [],
+    button: { label: c.button, url: `${brand.portalUrl.replace(/\/$/, '')}/admin/contacts/${encodeURIComponent(mail.organizationId)}` },
+    footer: fill(c.footer, values),
+  };
+  return { subject: fill(mail.created ? c.subjectNew : c.subjectKnown, values), text: renderText(content), html: renderHtml(content) };
+}
+
 export class ResendMailer implements Mailer {
   constructor(
     private readonly apiKey: string,
@@ -114,5 +148,19 @@ export class ResendMailer implements Mailer {
       body: JSON.stringify({ from: this.from, to: [mail.to], subject, text, html }),
     });
     if (!res.ok) throw new Error(`team alert email failed: ${res.status}`);
+  }
+
+  async sendLeadAlert(mail: LeadAlertEmail) {
+    const { subject, text, html } = leadAlertEmail(mail, this.brand);
+    const res = await fetch(RESEND_EMAILS_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.apiKey}`,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': mail.idempotencyKey,
+      },
+      body: JSON.stringify({ from: this.from, to: [mail.to], subject, text, html }),
+    });
+    if (!res.ok) throw new Error(`lead alert email failed: ${res.status}`);
   }
 }

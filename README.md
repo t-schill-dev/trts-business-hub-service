@@ -234,6 +234,27 @@ Setup, per environment:
 2. In Cal.com, Settings, Developer, Webhooks, add `https://<worker-address>/api/webhooks/calcom`, set the same
    value as the secret, and tick Booking created, Booking rescheduled and Booking cancelled.
 
+## Website messages (public lead intake)
+
+`POST /api/public/leads` takes the business website's contact form and price
+estimator. It checks, in order: the website origin (`LEAD_ALLOWED_ORIGINS`), a
+rate limit of 5 per minute per visitor address (`LEAD_RATE_LIMIT`, in
+wrangler.jsonc), the hidden spam trap (`website`) and the Cloudflare Turnstile
+token (`TURNSTILE_SECRET`). A new email becomes a lead with a deal in "To
+contact"; a known email gets a note on its record. A known tracked link name
+(`ref`) becomes the lead's source, as with Cal.com bookings. The active owner
+account gets a short email (who and from where, never the message).
+
+Setup (owner, in Cloudflare; never paste the values in chat):
+
+1. Cloudflare dashboard > Turnstile: add a widget for the business site's
+   hostnames (live domain plus the uat preview host). The site key goes in the
+   website's `js/config.js`; the secret key goes here.
+2. `npx wrangler secret put TURNSTILE_SECRET --env uat`
+3. `npx wrangler secret put LEAD_ALLOWED_ORIGINS --env uat`, for example
+   `https://traumaresponsive-trainingsolutions.com,https://<uat preview host>`
+   (no paths, no trailing slash).
+
 ## Team messages and the unread alert
 Staff only (`/api/admin/team/*`): one team chat plus comments on a contact. The owner and the assistant both read and write. The open screen checks for new messages every 15 seconds.
 

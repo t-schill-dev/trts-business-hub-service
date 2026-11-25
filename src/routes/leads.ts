@@ -6,8 +6,10 @@ import { DbError } from '../lib/db';
 // Public lead intake: the website contact form and the price estimator post
 // here. No portal session. Protection, in order: allowed website origins only
 // (LEAD_ALLOWED_ORIGINS), a hidden honeypot field, Cloudflare Turnstile
-// (TURNSTILE_SECRET) and an optional rate limiter (LEAD_RATE_LIMIT). A lead
-// never gets portal access; it lands in the CRM as a lead or a note.
+// (TURNSTILE_SECRET) and a rate limiter (LEAD_RATE_LIMIT). A lead never gets
+// portal access; it lands in the CRM as a lead or a note. A visitor who came
+// from a tracked link (ref = the link's name) is counted for that link. The
+// owner gets a short email alert (who and where from, never the message).
 
 export const leadRoutes = new Hono<AppEnv>();
 
@@ -22,7 +24,11 @@ const body = z.object({
   /** Honeypot: people leave it empty; bots fill it. */
   website: z.string().max(500).optional(),
   captchaToken: z.string().max(4000).optional(),
+  /** Tracked link name (?src= on the website), when the visitor came from one. */
+  ref: z.string().trim().max(60).optional(),
 });
+
+const SOURCE_WORDS = { website_form: 'the website form', price_estimator: 'the price estimator' } as const;
 
 export type VerifyCaptcha = (token: string, ip: string | null, secret: string) => Promise<boolean>;
 
@@ -83,18 +89,57 @@ leadRoutes.post('/leads', async (c) => {
   if (!b.captchaToken || !(await verify(b.captchaToken, ip, secret))) {
     return c.json({ error: 'captcha_failed' }, 400, cors);
   }
+  const deps = c.get('deps');
+  // A known tracked link becomes the lead's source, so the Funnel counts it
+  // (same rule as Cal.com bookings). Unknown names are ignored.
+  let linkLabel: string | null = null;
+  if (b.ref) {
+    const links = await deps.db.rpc<{ slug: string; label: string }[]>('crm_link_labels', {});
+    linkLabel = links.find((l) => l.slug === b.ref!.toLowerCase())?.label ?? null;
+  }
   const message = [b.message, b.estimate ? `Estimator answers: ${b.estimate}` : null].filter(Boolean).join('\n\n') || null;
+  let result: { organizationId: string; created: boolean };
   try {
-    await c.get('deps').db.rpc('crm_intake_lead', {
+    result = await deps.db.rpc<{ organizationId: string; created: boolean }>('crm_intake_lead', {
       name: b.name,
       email: b.email,
       organization: b.organization ?? null,
       message: message ? message.slice(0, 3900) : null,
-      source: b.source,
+      source: linkLabel ?? b.source,
     });
   } catch (err) {
     if (err instanceof DbError) return c.json({ error: 'invalid_input' }, 400, cors);
     throw err;
   }
+  await alertOwner(deps, b, result, linkLabel);
   return c.json({ ok: true }, 200, cors);
 });
+
+/** Email the active owner account(s). A failed email never fails the visitor's message. */
+async function alertOwner(
+  deps: AppEnv['Variables']['deps'],
+  b: z.output<typeof body>,
+  result: { organizationId: string; created: boolean },
+  linkLabel: string | null,
+) {
+  if (!deps.mailer) return;
+  try {
+    const staff = await deps.db.rpc<{ email: string; role: string; active: boolean }[]>('staff_list', {});
+    const words = SOURCE_WORDS[b.source] + (linkLabel ? ` (tracked link: ${linkLabel})` : '');
+    const minute = deps.now().toISOString().slice(0, 16);
+    for (const s of staff.filter((x) => x.active && x.role === 'owner')) {
+      await deps.mailer.sendLeadAlert({
+        to: s.email,
+        created: result.created,
+        name: b.name,
+        organization: b.organization ?? null,
+        source: words,
+        organizationId: result.organizationId,
+        idempotencyKey: `lead-alert-${result.organizationId}-${minute}`,
+      });
+    }
+  } catch {
+    // Status only, never the address or the message.
+    console.error('lead alert failed');
+  }
+}
