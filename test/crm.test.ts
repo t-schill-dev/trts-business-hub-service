@@ -90,6 +90,35 @@ describe('CRM leads and pipeline', () => {
     expect(record.timeline[0].title).toBe('Stage: Contacted to Won');
   });
 
+  it('Lost needs a reason, which shows on the record; leaving Lost clears it', async () => {
+    const { body } = await addLead({ origin: 'outbound' });
+    const move = (payload: unknown) => ctx.call(`/api/admin/crm/deals/${body.dealId}/stage`, {
+      method: 'POST', headers: { ...asStaff(OWNER), ...json }, body: JSON.stringify(payload),
+    });
+    expect((await move({ stage: 'lost' })).status).toBe(400);
+    expect((await move({ stage: 'lost', lostReason: '  ' })).status).toBe(400);
+    expect((await move({ stage: 'lost', lostReason: 'Not a fit' })).status).toBe(200);
+    let rec = (await (await ctx.call(`/api/admin/crm/contacts/${body.organizationId}`, { headers: asStaff(OWNER) })).json()) as any;
+    expect(rec.organization.origin).toBe('outbound');
+    expect(rec.deals[0]).toMatchObject({ stage: 'lost', lostReason: 'Not a fit' });
+    expect(rec.timeline[0]).toMatchObject({ kind: 'stage_change', title: 'Stage: New to Lost', body: 'Reason: Not a fit' });
+    expect((await move({ stage: 'nurture' })).status).toBe(200);
+    rec = (await (await ctx.call(`/api/admin/crm/contacts/${body.organizationId}`, { headers: asStaff(OWNER) })).json()) as any;
+    expect(rec.deals[0]).toMatchObject({ stage: 'nurture', lostReason: null });
+  });
+
+  it('Partner / referral is no longer a stage, and the origin must be inbound or outbound', async () => {
+    const { body } = await addLead();
+    const r = await ctx.call(`/api/admin/crm/deals/${body.dealId}/stage`, {
+      method: 'POST', headers: { ...asStaff(OWNER), ...json }, body: JSON.stringify({ stage: 'partner_referral' }),
+    });
+    expect(r.status).toBe(400);
+    await expect(pg.query(`update portal.crm_deals set stage = 'partner_referral'`)).rejects.toThrow();
+    expect((await addLead({ organizationName: 'X', email: 'x@x.example', origin: 'sideways' })).res.status).toBe(400);
+    const list = (await (await ctx.call('/api/admin/crm/contacts', { headers: asStaff(OWNER) })).json()) as any;
+    expect(list.contacts[0].origin).toBeNull();
+  });
+
   it('refuses an unknown stage and an empty note', async () => {
     const { body } = await addLead();
     const bad = await ctx.call(`/api/admin/crm/deals/${body.dealId}/stage`, {
@@ -283,8 +312,23 @@ describe('Funnel and tracked links', () => {
     await post(`/deals/${a.body.dealId}/stage`, { stage: 'won' });
     const f = await funnel();
     const web = f.sources.find((s: any) => s.source === 'Website form');
-    expect(web).toMatchObject({ lead: 1, won: 1, total: 2 });
+    expect(web).toMatchObject({ lead: 1, opportunity: 0, client: 1, closed: 0, total: 2 });
     expect(f.sources.find((s: any) => s.source === 'No source')).toMatchObject({ lead: 1, total: 1 });
+  });
+
+  it('groups stages as Lead, Opportunity, Client and Closed, and splits by who reached out first', async () => {
+    const a = await addLead({ origin: 'inbound' });
+    const b = await addLead({ organizationName: 'Second', email: 'b@b.example', origin: 'outbound' });
+    const c = await addLead({ organizationName: 'Third', email: 'c@c.example', origin: 'outbound' });
+    await addLead({ organizationName: 'Fourth', email: 'd@d.example' });
+    await post(`/deals/${a.body.dealId}/stage`, { stage: 'in_conversation' });
+    await post(`/deals/${b.body.dealId}/stage`, { stage: 'proposal_sent' });
+    await post(`/deals/${c.body.dealId}/stage`, { stage: 'lost', lostReason: 'Not a fit' });
+    const f = await funnel();
+    const by = (o: string) => f.origins.find((r: any) => r.origin === o);
+    expect(by('inbound')).toMatchObject({ lead: 0, opportunity: 1, total: 1 });
+    expect(by('outbound')).toMatchObject({ opportunity: 1, closed: 1, total: 2 });
+    expect(by('unknown')).toMatchObject({ lead: 1, total: 1 });
   });
 
   it('the owner makes a tracked link; its lead count follows the label', async () => {

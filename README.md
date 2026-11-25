@@ -226,7 +226,7 @@ secret, in constant time, before reading anything. Without that secret every cal
 
 A booking finds the contact by email, or creates a lead (source from the hidden `source` field: a tracked
 link's name when it matches a link, else `Cal.com (<value>)`). It adds the call to the timeline, moves an
-early-stage deal to Meeting scheduled, and appears on Today. A reschedule cancels the old booking. A
+New or Contacted deal to Call booked, and appears on Today. A reschedule cancels the old booking. A
 redelivered event changes nothing.
 
 Setup, per environment:

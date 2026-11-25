@@ -42,6 +42,30 @@ describe('public lead intake', () => {
     expect(await count('crm_timeline')).toBe(1);
   });
 
+  it('website leads are inbound; a price estimator request starts as Qualified with the proposal due in 3 business days', async () => {
+    await send(lead());
+    await send(lead({ email: 'sam@school.example', organization: 'School', source: 'price_estimator' }));
+    const rows = (await pg.query(
+      `select o.source, o.origin, d.stage, d.follow_up_on::text as f, d.next_step
+         from portal.crm_deals d join portal.organizations o on o.id = d.organization_id order by o.name`,
+    )).rows as any[];
+    const due = ((await pg.query(
+      `select portal.add_business_days((now() at time zone 'America/New_York')::date, 3)::text as d`,
+    )).rows[0] as any).d;
+    expect(rows).toEqual([
+      { source: 'website_form', origin: 'inbound', stage: 'to_contact', f: null, next_step: null },
+      { source: 'price_estimator', origin: 'inbound', stage: 'in_conversation', f: due, next_step: 'Send the proposal' },
+    ]);
+  });
+
+  it('counts business days Monday to Friday', async () => {
+    const d = async (from: string, n: number) =>
+      ((await pg.query(`select portal.add_business_days($1::date, $2)::text as d`, [from, n])).rows[0] as any).d;
+    expect(await d('2026-11-25', 3)).toBe('2026-11-30'); // Wed + 3 = Mon
+    expect(await d('2026-11-27', 1)).toBe('2026-11-30'); // Fri + 1 = Mon
+    expect(await d('2026-11-23', 3)).toBe('2026-11-26'); // Mon + 3 = Thu
+  });
+
   it('adds a second message from a known email to that record instead of a new lead', async () => {
     await send(lead());
     await send(lead({ source: 'price_estimator', message: undefined, estimate: '3 modules, 20 minutes each' }));
