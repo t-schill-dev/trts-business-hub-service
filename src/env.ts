@@ -17,6 +17,12 @@ export interface Bindings {
    * the x-cal-signature-256 header). Without it the Cal.com webhook refuses every call.
    */
   CALCOM_WEBHOOK_SECRET?: string;
+  /** Secret. Cloudflare Turnstile secret key; the public lead route refuses without it. */
+  TURNSTILE_SECRET?: string;
+  /** Secret. Website origins allowed to post leads, comma separated (no paths). */
+  LEAD_ALLOWED_ORIGINS?: string;
+  /** Optional Cloudflare rate limiter for the lead route, per visitor address. */
+  LEAD_RATE_LIMIT?: RateLimit;
   /**
    * "on" turns on test mode, only together with ENVIRONMENT=local on
    * localhost (set both in .dev.vars on your computer; see src/lib/testMode.ts).
