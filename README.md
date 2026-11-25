@@ -94,7 +94,7 @@ Migration 0005 (Phase 3) adds step completion by the owner, the signing tool and
 npm install
 npm run typecheck
 npm test          # API tests plus the migrations, run on a real Postgres (PGlite)
-cp .dev.vars.example .dev.vars   # fill in the UAT Supabase values
+cp .dev.vars.example .dev.vars   # then paste the service key (see Test mode below)
 npm run dev
 ```
 
@@ -241,16 +241,37 @@ authenticator. It only works on your own computer: the API must run with
 must come to `localhost` or `127.0.0.1`. A deployed Worker (dev previews, uat,
 prod) can never switch it on. Code: `src/lib/testMode.ts`.
 
-The sign-in page then shows a "Test mode" box: type the email of an active
-admin or client and you are in. Every page shows a TEST MODE banner. The person
-must still be active in the database, a test session ends after 8 hours, and
-actions that ask for the authenticator code again (remove a person, change the
-approver, change the people limit) do not work in test mode. Until Phase 8 the
-local API uses the one portal database, so changes you make are real.
+### One-time setup
 
-- **Turn on:** in `.dev.vars` set `ENVIRONMENT=local` and `TEST_MODE=on`, then
-  `npm run dev` here and `npm run dev` in trts-client-portal-web, and open
-  http://localhost:5173.
+1. Install Node 22 or newer and git.
+2. Clone this repo and trts-client-portal-web into the same folder. In each,
+   run `git checkout uat` and `npm ci`.
+3. In this repo's top folder (next to `package.json`), run
+   `cp .dev.vars.example .dev.vars`. Files starting with a dot are hidden in
+   Finder (Cmd+Shift+. shows them).
+4. In Supabase, open the project, then Project Settings, API Keys, Secret keys,
+   and create a new secret key named `local-dev`. Paste it after
+   `SUPABASE_SERVICE_KEY=` in `.dev.vars`. Do not roll or delete the existing
+   secret key: the deployed portal uses it.
+
+### Each time you test
+
+1. Here: `npm run dev` (API on http://localhost:8787).
+2. In trts-client-portal-web, in a second Terminal window: `npm run dev`.
+3. Open http://localhost:5173. The page says "Local environment".
+4. Scroll past the normal Sign in box to the **Test mode** box. Type the email
+   of an active admin or client and click "Sign in for testing". No code is sent.
+   Every page then shows a TEST MODE banner.
+
+### Good to know
+
+- Until Phase 8 the local API uses the one portal database, so changes you
+  make are real.
+- The person must still be active in the database; a test session ends after 8 hours.
+- Removing a person, changing the approver and changing the people limit ask
+  for the authenticator code again, so they do not work in test mode.
+- No Test mode box? Check `TEST_MODE=on` and `ENVIRONMENT=local` in
+  `.dev.vars`, stop the API with Ctrl+C, run `npm run dev` again and reload.
 - **Turn off:** remove the `TEST_MODE` line (or set it to `off`) and restart.
 
 ## Branches
