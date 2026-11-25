@@ -18,11 +18,10 @@ export interface Bindings {
    */
   CALCOM_WEBHOOK_SECRET?: string;
   /**
-   * Secret, normally NOT set. Setting it turns on test mode on preview
-   * addresses only (sign in without code or authenticator; see
-   * src/lib/testMode.ts). Delete it to turn test mode off.
+   * "on" turns on test mode, only together with ENVIRONMENT=local on
+   * localhost (set both in .dev.vars on your computer; see src/lib/testMode.ts).
    */
-  TEST_MODE_KEY?: string;
+  TEST_MODE?: string;
   // Public config, set in wrangler.jsonc "vars" and read through src/config.ts.
   PORTAL_URL: string;
   /** Sender of welcome emails, on the domain verified in Resend. */

@@ -1,26 +1,25 @@
 // Test mode: sign in without the emailed code or the authenticator, so the
-// owner can click through the screens on a preview link.
+// owner can click through the screens on their own computer.
 //
 // It is OFF unless all of these are true, checked on every request:
-// - the Worker secret TEST_MODE_KEY is set (at least TEST_MODE_MIN_KEY_LENGTH
-//   characters). Deleting the secret turns test mode off and ends every test
-//   session at once, because each test cookie is signed with that key;
-// - the environment is not prod;
-// - the request came in on a Cloudflare preview address (*.workers.dev), never
-//   the portal address in PORTAL_URL. On the portal address the cookie is
-//   ignored and the test sign-in answers 404.
+// - ENVIRONMENT is local (only .dev.vars on your computer sets that);
+// - TEST_MODE is "on" (also only in .dev.vars);
+// - the request came to localhost or 127.0.0.1.
+// A deployed Worker (dev previews, uat, prod) never has ENVIRONMENT local and
+// is never reached on localhost, so test mode cannot switch on there.
 //
-// Signing in still needs the key, typed on the sign-in page, and the email of
-// a person or admin who is active in the database. Removing that person still
-// locks them out on the next request. Admins get the authenticator step marked
-// as done; actions that ask for the authenticator code again (remove a person,
-// change the approver, change the people limit) do not work in test mode.
+// Signing in still needs the email of a person or admin who is active in the
+// database, and removing that person still locks them out on the next request.
+// Admins get the authenticator step marked as done; actions that ask for the
+// authenticator code again (remove a person, change the approver, change the
+// people limit) do not work in test mode. Test cookies are signed with the
+// Supabase service key, which only the API knows.
 
 import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { Bindings } from '../env';
 import type { AppEnv } from '../app';
-import { TEST_MODE_HOST_SUFFIX, TEST_MODE_MIN_KEY_LENGTH, TEST_MODE_SECONDS } from '../policy';
+import { TEST_MODE_HOSTS, TEST_MODE_SECONDS } from '../policy';
 
 export const TEST_COOKIE = 'trts_test';
 
@@ -34,20 +33,17 @@ export interface TestClaim {
 
 /** Is test mode on for this request? See the rules at the top of this file. */
 export function testModeAllowed(env: Bindings, requestUrl: string): boolean {
-  const key = env.TEST_MODE_KEY;
-  if (typeof key !== 'string' || key.length < TEST_MODE_MIN_KEY_LENGTH) return false;
-  if (env.ENVIRONMENT === 'prod') return false;
-  let host: string;
-  let portalHost: string;
+  if (env.ENVIRONMENT !== 'local' || env.TEST_MODE !== 'on') return false;
+  if (typeof env.SUPABASE_SERVICE_KEY !== 'string' || !env.SUPABASE_SERVICE_KEY) return false;
   try {
-    host = new URL(requestUrl).hostname.toLowerCase();
-    portalHost = new URL(env.PORTAL_URL).hostname.toLowerCase();
+    return (TEST_MODE_HOSTS as readonly string[]).includes(new URL(requestUrl).hostname.toLowerCase());
   } catch {
     return false;
   }
-  if (host === portalHost) return false;
-  return host.endsWith(TEST_MODE_HOST_SUFFIX);
 }
+
+/** The key test cookies are signed with. */
+export const signingKey = (env: Bindings) => `test-mode:${env.SUPABASE_SERVICE_KEY}`;
 
 const enc = new TextEncoder();
 
@@ -75,16 +71,6 @@ export function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return diff === 0;
 }
 
-/** Compare the typed key with the secret without leaking where they differ. */
-export async function keyMatches(secret: string, typed: string): Promise<boolean> {
-  // Hash both first so the comparison is always the same length.
-  const [a, b] = await Promise.all([
-    crypto.subtle.digest('SHA-256', enc.encode(secret)),
-    crypto.subtle.digest('SHA-256', enc.encode(typed)),
-  ]);
-  return sameBytes(new Uint8Array(a), new Uint8Array(b));
-}
-
 export async function signClaim(key: string, claim: TestClaim): Promise<string> {
   const body = b64url(enc.encode(JSON.stringify(claim)));
   return `${body}.${b64url(await hmac(key, body))}`;
@@ -110,7 +96,7 @@ type AnyCtx = Context<AppEnv>;
 export function setTestCookie(c: AnyCtx, value: string) {
   setCookie(c, TEST_COOKIE, value, {
     httpOnly: true,
-    secure: true,
+    secure: false, // localhost only (http)
     sameSite: 'Strict',
     path: '/',
     maxAge: TEST_MODE_SECONDS,

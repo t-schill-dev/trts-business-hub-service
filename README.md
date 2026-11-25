@@ -233,28 +233,25 @@ Staff only (`/api/admin/team/*`): one team chat plus comments on a contact. The 
 
 A scheduled run (Cloudflare cron, every 5 minutes, set in `wrangler.jsonc` for uat and prod) emails each staff member once for messages left unread for 10 minutes or more. The email never shows what a message says. It needs `RESEND_API_KEY`; without it no alert is sent and nothing is marked as alerted. Wording: `src/emails/teamAlert.copy.ts`.
 
-## Test mode (UI testing without the code or authenticator)
+## Test mode (UI testing on your own computer)
 
-Off by default. When it is on, the sign-in page on a **preview link** (any
-`*.workers.dev` address of the web Worker) shows a "Test mode" box: type an
-email of an active admin or client plus the test key, and you are signed in
-without the emailed code or the authenticator. Every page then shows a
-"TEST MODE" banner. Code: `src/lib/testMode.ts`.
+Lets you click through the screens without the emailed code or the
+authenticator. It only works on your own computer: the API must run with
+`ENVIRONMENT=local` and `TEST_MODE=on` (both in `.dev.vars`), and the request
+must come to `localhost` or `127.0.0.1`. A deployed Worker (dev previews, uat,
+prod) can never switch it on. Code: `src/lib/testMode.ts`.
 
-It never works on the portal address (`PORTAL_URL`) or in prod, whatever is set:
-there the test sign-in answers 404 and a test cookie is ignored. The key is
-still needed, the person must still be active in the database, and a test
-session ends after 8 hours. Actions that ask for the authenticator code again
-(remove a person, change the approver, change the people limit) do not work in
-test mode.
+The sign-in page then shows a "Test mode" box: type the email of an active
+admin or client and you are in. Every page shows a TEST MODE banner. The person
+must still be active in the database, a test session ends after 8 hours, and
+actions that ask for the authenticator code again (remove a person, change the
+approver, change the people limit) do not work in test mode. Until Phase 8 the
+local API uses the one portal database, so changes you make are real.
 
-- **Turn on:** add the secret `TEST_MODE_KEY` (at least 24 characters; a
-  password manager can make one) to this Worker, in the Cloudflare dashboard
-  under trts-client-portal-service, Settings, Variables and Secrets (type
-  Secret), or with `npx wrangler secret put TEST_MODE_KEY --env uat`. Web
-  previews talk to this Worker's main (uat) deployment, so that is where it goes.
-- **Turn off:** delete the `TEST_MODE_KEY` secret. Every test session ends at
-  once, because each test cookie is signed with that key.
+- **Turn on:** in `.dev.vars` set `ENVIRONMENT=local` and `TEST_MODE=on`, then
+  `npm run dev` here and `npm run dev` in trts-client-portal-web, and open
+  http://localhost:5173.
+- **Turn off:** remove the `TEST_MODE` line (or set it to `off`) and restart.
 
 ## Branches
 

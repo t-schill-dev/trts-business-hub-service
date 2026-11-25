@@ -6,7 +6,7 @@ import {
   readRefreshCookie,
   setSessionCookies,
 } from './lib/cookies';
-import { clearTestCookie, readClaim, readTestCookie, testModeAllowed } from './lib/testMode';
+import { clearTestCookie, readClaim, readTestCookie, signingKey, testModeAllowed } from './lib/testMode';
 
 export const securityHeaders: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
@@ -53,12 +53,12 @@ export const requireJsonForWrites: MiddlewareHandler<AppEnv> = async (c, next) =
 export const requireSession: MiddlewareHandler<AppEnv> = async (c, next) => {
   const deps = c.get('deps');
 
-  // Test mode (preview addresses only, see src/lib/testMode.ts). Anywhere
+  // Test mode (your own computer only, see src/lib/testMode.ts). Anywhere
   // else the test cookie is ignored and normal sign-in applies.
   const testValue = readTestCookie(c);
   if (testValue) {
     const claim = testModeAllowed(c.env, c.req.url)
-      ? await readClaim(c.env.TEST_MODE_KEY!, testValue, deps.now().getTime())
+      ? await readClaim(signingKey(c.env), testValue, deps.now().getTime())
       : null;
     if (!claim) {
       clearTestCookie(c);

@@ -86,7 +86,7 @@ const peopleLimit = z.number().int().min(PEOPLE_LIMIT_MIN).max(PEOPLE_LIMIT_MAX)
 export const healthResponse = z.object({
   ok: z.literal(true),
   environment: z.enum(['local', 'dev', 'uat', 'prod']).nullable(),
-  /** Test mode is on for this address (preview links only, see the API's src/lib/testMode.ts). */
+  /** Test mode is on (your own computer only, see the API's src/lib/testMode.ts). */
   testMode: z.boolean().optional(),
 });
 
@@ -98,8 +98,8 @@ export const healthResponse = z.object({
 export const requestCodeRequest = z.object({ email });
 /** POST /auth/verify-code */
 export const verifyCodeRequest = z.object({ email, code: totpCode });
-/** POST /auth/test-sign-in (test mode only). key is the TEST_MODE_KEY secret, typed by the owner. */
-export const testSignInRequest = z.object({ email, key: z.string().min(1).max(500) });
+/** POST /auth/test-sign-in (test mode only, on your own computer). */
+export const testSignInRequest = z.object({ email });
 export const testSignInResponse = z.object({ role: z.enum(['admin', 'client']) });
 /** POST /admin/mfa/verify. factorId only while setting up the authenticator. */
 export const verifyAuthenticatorRequest = z.object({ code: totpCode, factorId: z.string().max(100).optional() });

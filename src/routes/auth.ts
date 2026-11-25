@@ -11,7 +11,7 @@ import { limitSignInRequests } from '../middleware';
 import { requestCodeRequest, testSignInRequest, testSignInResponse, verifyCodeRequest } from '../contract';
 import { checked } from '../lib/validate';
 import { TEST_MODE_SECONDS } from '../policy';
-import { clearTestCookie, keyMatches, setTestCookie, signClaim, testModeAllowed } from '../lib/testMode';
+import { clearTestCookie, setTestCookie, signClaim, signingKey, testModeAllowed } from '../lib/testMode';
 
 const NEUTRAL = {
   message: 'If this email has access, a code is on its way.',
@@ -88,7 +88,7 @@ authRoutes.post('/verify-code', async (c) => {
 });
 
 /**
- * Test mode only (preview addresses, TEST_MODE_KEY set; see src/lib/testMode.ts).
+ * Test mode only (ENVIRONMENT=local, TEST_MODE=on, localhost; see src/lib/testMode.ts).
  * Signs in an active person or admin by email without the code or the
  * authenticator. Answers 404 wherever test mode is off, as if it did not exist.
  */
@@ -97,17 +97,14 @@ authRoutes.post('/test-sign-in', async (c) => {
   const { directory, now } = c.get('deps');
   const parsed = testSignInRequest.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: 'invalid_input' }, 400);
-  const { email, key } = parsed.data;
-
-  const secret = c.env.TEST_MODE_KEY!;
-  if (!(await keyMatches(secret, key))) return c.json({ error: 'invalid_code' }, 401);
+  const { email } = parsed.data;
 
   const person = await directory.findActivePersonByEmail(email);
   const admin = person ? null : await directory.findActiveAdminByEmail(email);
   if (!person && !admin) return c.json({ error: 'invalid_code' }, 401);
 
   const exp = Math.floor(now().getTime() / 1000) + TEST_MODE_SECONDS;
-  setTestCookie(c, await signClaim(secret, { kind: person ? 'person' : 'admin', email, exp }));
+  setTestCookie(c, await signClaim(signingKey(c.env), { kind: person ? 'person' : 'admin', email, exp }));
   // A real session cookie from an earlier sign-in would be confusing next to it.
   clearSessionCookies(c);
   console.log('test mode sign-in:', person ? 'client' : 'admin');

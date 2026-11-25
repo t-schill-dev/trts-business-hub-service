@@ -12,12 +12,8 @@ export const DAILY_CODE_CAP = 10;
 /** Sliding idle sign-out: every API call renews it (plan R9, section 12.5). */
 export const IDLE_SECONDS = 30 * 60;
 
-/**
- * Test mode (src/lib/testMode.ts): only on Cloudflare preview addresses, with a
- * key of at least this many characters, and a test session lasts this long.
- */
-export const TEST_MODE_HOST_SUFFIX = '.workers.dev';
-export const TEST_MODE_MIN_KEY_LENGTH = 24;
+/** Test mode (src/lib/testMode.ts): only on these addresses, and a test session lasts this long. */
+export const TEST_MODE_HOSTS = ['localhost', '127.0.0.1'] as const;
 export const TEST_MODE_SECONDS = 8 * 60 * 60;
 
 /** Wait between two invitations to the same person (stops accidental double sends). */
