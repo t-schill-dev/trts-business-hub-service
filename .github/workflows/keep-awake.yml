@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Ask each environment's database API for its description
         run: |
           # Values are public and come from the service's config file, wrangler.jsonc.
