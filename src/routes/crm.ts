@@ -55,7 +55,7 @@ crmRoutes.post(
   requireOwner,
   handle(async (c) => {
     const b = await body(c, api.moveStageRequest);
-    await c.get('deps').db.rpc('crm_move_stage', { adminId: adminId(c), dealId: pathId(c), stage: b.stage, now: nowIso(c) });
+    await c.get('deps').db.rpc('crm_move_stage', { adminId: adminId(c), dealId: pathId(c), stage: b.stage, lostReason: b.lostReason, now: nowIso(c) });
     return send(c, api.okResponse, { ok: true });
   }),
 );

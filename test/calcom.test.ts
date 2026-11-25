@@ -96,6 +96,19 @@ describe('Cal.com webhook', () => {
     expect(rows[1]).toEqual({ uid: 'bk3', status: 'cancelled' });
   });
 
+  it('a booker is inbound; a cancelled call moves Call booked back to Contacted unless another call is booked', async () => {
+    await send(event('BOOKING_CREATED', { startTime: '2030-01-08T19:00:00Z' }));
+    await send(event('BOOKING_CREATED', { uid: 'bk2', startTime: '2030-01-15T19:00:00Z' }));
+    const org = (await pg.query(`select id, origin from portal.organizations`)).rows[0] as any;
+    expect(org.origin).toBe('inbound');
+    await send(event('BOOKING_CANCELLED', { startTime: '2030-01-08T19:00:00Z' }));
+    expect((await record(org.id)).deals[0].stage).toBe('meeting_scheduled');
+    await send(event('BOOKING_CANCELLED', { uid: 'bk2', startTime: '2030-01-15T19:00:00Z' }));
+    const rec = await record(org.id);
+    expect(rec.deals[0].stage).toBe('contacted');
+    expect(rec.timeline.some((t: any) => t.title === 'Stage: Call booked to Contacted (call cancelled)')).toBe(true);
+  });
+
   it('turns a tracked link slug into the link name and ignores other events', async () => {
     await pg.query(`insert into portal.crm_links (slug, label) values ('linkedin', 'LinkedIn post')`);
     await send(event('BOOKING_CREATED'));

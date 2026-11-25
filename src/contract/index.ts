@@ -535,10 +535,14 @@ export type ClientSteps = z.output<typeof clientStepsResponse>;
 // ----------------------------------------------------------------- CRM (Phase 1)
 export const CRM_STAGES = [
   'to_contact', 'contacted', 'meeting_scheduled', 'in_conversation', 'proposal_sent',
-  'won', 'nurture', 'partner_referral', 'lost',
+  'won', 'nurture', 'lost',
 ] as const;
 export const LIFECYCLES = ['lead', 'client', 'past_client'] as const;
+export type Lifecycle = (typeof LIFECYCLES)[number];
 export type CrmStage = (typeof CRM_STAGES)[number];
+/** Who reached out first: they did (inbound) or you did (outbound). */
+export const ORIGINS = ['inbound', 'outbound'] as const;
+export type Origin = (typeof ORIGINS)[number];
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const crmTags = z.array(z.string().trim().min(1).max(40)).max(10).default([]);
@@ -551,6 +555,7 @@ export const createLeadRequest = z.object({
   title: optionalText(200),
   phone: optionalText(60),
   source: optionalText(60),
+  origin: z.enum(ORIGINS).nullish().transform((s) => s ?? null),
   need: optionalText(1000),
   nextStep: optionalText(300),
   followUpOn: isoDate.nullish().transform((s) => s ?? null),
@@ -577,6 +582,7 @@ export const crmContactRow = z.object({
   lifecycle: z.enum(LIFECYCLES),
   tags: z.array(z.string()),
   source: z.string().nullable(),
+  origin: z.enum(ORIGINS).nullable(),
   contactName: z.string().nullable(),
   stage: z.enum(CRM_STAGES).nullable(),
   followUpOn: z.string().nullable(),
@@ -590,6 +596,7 @@ export const crmRecordResponse = z.object({
     name: z.string(),
     lifecycle: z.enum(LIFECYCLES),
     source: z.string().nullable(),
+    origin: z.enum(ORIGINS).nullable(),
     tags: z.array(z.string()),
     createdAt: z.string(),
     archivedAt: z.string().nullable(),
@@ -611,6 +618,7 @@ export const crmRecordResponse = z.object({
     followUpOn: z.string().nullable(),
     valueEstimate: z.number().nullable(),
     wonAt: z.string().nullable(),
+    lostReason: z.string().nullable(),
   })),
   timeline: z.array(z.object({
     id: z.number(),
@@ -644,7 +652,9 @@ export const crmRecordResponse = z.object({
 });
 
 /** POST /admin/crm/deals/:id/stage */
-export const moveStageRequest = z.object({ stage: z.enum(CRM_STAGES) });
+export const moveStageRequest = z
+  .object({ stage: z.enum(CRM_STAGES), lostReason: optionalText(500) })
+  .refine((b) => b.stage !== 'lost' || !!b.lostReason, { message: 'Lost needs a reason', path: ['lostReason'] });
 /** POST /admin/crm/contacts/:id/notes */
 export const addCrmNoteRequest = z.object({ body: requiredText(4000) });
 /** POST /admin/crm/deals/:id/follow-up */
@@ -706,15 +716,16 @@ export type CrmFollowUp = z.output<typeof crmFollowUp>;
 export type CrmCall = z.output<typeof crmCall>;
 export type CrmClientStep = z.output<typeof crmClientStep>;
 /** GET /admin/crm/funnel: counts by source and stage, and the tracked links. */
-export const funnelRow = z.object({
-  source: z.string(),
+/** Counts by category: Lead (New, Contacted, Call booked), Opportunity (Qualified, Proposal sent), Client (Won), Closed (Nurture, Lost). */
+const funnelCounts = {
   lead: z.number(),
-  meeting: z.number(),
-  proposal: z.number(),
-  won: z.number(),
-  other: z.number(),
+  opportunity: z.number(),
+  client: z.number(),
+  closed: z.number(),
   total: z.number(),
-});
+};
+export const funnelRow = z.object({ source: z.string(), ...funnelCounts });
+export const funnelOriginRow = z.object({ origin: z.enum(['inbound', 'outbound', 'unknown']), ...funnelCounts });
 export const trackedLink = z.object({
   id: z.string(),
   slug: z.string(),
@@ -722,7 +733,11 @@ export const trackedLink = z.object({
   createdAt: z.string(),
   leads: z.number(),
 });
-export const crmFunnelResponse = z.object({ sources: z.array(funnelRow), links: z.array(trackedLink) });
+export const crmFunnelResponse = z.object({
+  sources: z.array(funnelRow),
+  origins: z.array(funnelOriginRow),
+  links: z.array(trackedLink),
+});
 
 /** POST /admin/crm/links. The slug is made from the label (lowercase words joined by hyphens). */
 export const addLinkRequest = z.object({ label: requiredText(60) });
@@ -762,6 +777,7 @@ export const removeStaffRequest = z.object({ totpCode });
 export type StaffMember = z.output<typeof staffMember>;
 
 export type FunnelRow = z.output<typeof funnelRow>;
+export type FunnelOriginRow = z.output<typeof funnelOriginRow>;
 export type TrackedLink = z.output<typeof trackedLink>;
 export type CrmRecord = z.output<typeof crmRecordResponse>;
 export type CrmBoardCard = z.output<typeof crmBoardCard>;
