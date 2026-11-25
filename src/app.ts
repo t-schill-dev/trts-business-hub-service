@@ -18,6 +18,7 @@ import { crmRoutes } from './routes/crm';
 import { teamRoutes } from './routes/team';
 import { documensoWebhookRoutes } from './routes/documenso';
 import { calcomWebhookRoutes } from './routes/calcom';
+import { leadRoutes, type VerifyCaptcha } from './routes/leads';
 
 /** Everything the API needs from the outside world, so tests can replace it. */
 export interface Deps {
@@ -30,6 +31,8 @@ export interface Deps {
   now: () => Date;
   /** Business details (config/site.json): the contact card on the client Home. */
   site: SiteInfo;
+  /** Checks a Turnstile token for the public lead route; tests replace it. */
+  verifyCaptcha?: VerifyCaptcha;
 }
 
 export type AppEnv = { Bindings: Bindings; Variables: Variables & { deps: Deps } };
@@ -59,6 +62,8 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
   // Public, but checked by its own shared secret (see routes/documenso.ts).
   app.route('/api/webhooks', documensoWebhookRoutes);
   app.route('/api/webhooks', calcomWebhookRoutes);
+  // Public website intake, checked by origin, Turnstile and a honeypot (routes/leads.ts).
+  app.route('/api/public', leadRoutes);
 
   const protectedApi = new Hono<AppEnv>();
   protectedApi.use('*', requireSession);
