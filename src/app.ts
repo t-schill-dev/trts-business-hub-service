@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import type { Bindings, Variables } from './env';
 import { ConfigError, type SiteInfo } from './config';
 import { healthResponse } from './contract';
+import { testModeAllowed } from './lib/testMode';
 import type { AuthClient } from './lib/supabaseAuth';
 import type { Directory } from './lib/directory';
 import type { VerifyToken } from './lib/tokens';
@@ -40,7 +41,11 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
   // Health answers before config is read, so it shows the Worker is up even
   // when a variable is missing (the next request's log names the variable).
   app.get('/api/health', (c) => {
-    const r = healthResponse.safeParse({ ok: true, environment: c.env.ENVIRONMENT ?? null });
+    const r = healthResponse.safeParse({
+      ok: true,
+      environment: c.env.ENVIRONMENT ?? null,
+      testMode: testModeAllowed(c.env, c.req.url),
+    });
     return c.json(r.success ? r.data : { ok: true, environment: null });
   });
 

@@ -233,6 +233,29 @@ Staff only (`/api/admin/team/*`): one team chat plus comments on a contact. The 
 
 A scheduled run (Cloudflare cron, every 5 minutes, set in `wrangler.jsonc` for uat and prod) emails each staff member once for messages left unread for 10 minutes or more. The email never shows what a message says. It needs `RESEND_API_KEY`; without it no alert is sent and nothing is marked as alerted. Wording: `src/emails/teamAlert.copy.ts`.
 
+## Test mode (UI testing without the code or authenticator)
+
+Off by default. When it is on, the sign-in page on a **preview link** (any
+`*.workers.dev` address of the web Worker) shows a "Test mode" box: type an
+email of an active admin or client plus the test key, and you are signed in
+without the emailed code or the authenticator. Every page then shows a
+"TEST MODE" banner. Code: `src/lib/testMode.ts`.
+
+It never works on the portal address (`PORTAL_URL`) or in prod, whatever is set:
+there the test sign-in answers 404 and a test cookie is ignored. The key is
+still needed, the person must still be active in the database, and a test
+session ends after 8 hours. Actions that ask for the authenticator code again
+(remove a person, change the approver, change the people limit) do not work in
+test mode.
+
+- **Turn on:** add the secret `TEST_MODE_KEY` (at least 24 characters; a
+  password manager can make one) to this Worker, in the Cloudflare dashboard
+  under trts-client-portal-service, Settings, Variables and Secrets (type
+  Secret), or with `npx wrangler secret put TEST_MODE_KEY --env uat`. Web
+  previews talk to this Worker's main (uat) deployment, so that is where it goes.
+- **Turn off:** delete the `TEST_MODE_KEY` secret. Every test session ends at
+  once, because each test cookie is signed with that key.
+
 ## Branches
 
 `feature/topic` → PR into `uat` → owner tests → `uat` → `main` only after approval.

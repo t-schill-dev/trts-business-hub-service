@@ -18,6 +18,7 @@ meRoutes.get('/', async (c) => {
       // Admins need the authenticator step (aal2) before any admin data (R8).
       needsSecondStep: session.aal !== 'aal2',
       staffRole: admin.role ?? 'owner',
+      ...(c.get('testMode') ? { testMode: true } : {}),
     }));
   }
   return c.json(checked(meResponse, {
@@ -25,5 +26,6 @@ meRoutes.get('/', async (c) => {
     email: person!.email,
     displayName: person!.displayName,
     isApprover: await c.get('deps').directory.isApprover(person!.id),
+    ...(c.get('testMode') ? { testMode: true } : {}),
   }));
 });
