@@ -579,6 +579,7 @@ export const crmRecordResponse = z.object({
     source: z.string().nullable(),
     tags: z.array(z.string()),
     createdAt: z.string(),
+    archivedAt: z.string().nullable(),
   }),
   contacts: z.array(z.object({
     id: z.string(),
@@ -604,6 +605,28 @@ export const crmRecordResponse = z.object({
     title: z.string(),
     body: z.string().nullable(),
     createdAt: z.string(),
+  })),
+  /** The portal side of the record. Null for a lead (no portal access). */
+  portal: z.object({
+    status: z.string(),
+    projectName: z.string().nullable(),
+    phase: z.string().nullable(),
+    stepsDone: z.number(),
+    stepsTotal: z.number(),
+    waitingOnOwner: z.number(),
+    people: z.array(z.object({
+      name: z.string().nullable(),
+      email: z.string(),
+      invitedAt: z.string().nullable(),
+      lastSignInAt: z.string().nullable(),
+    })),
+  }).nullable(),
+  /** Portal events for the timeline: invites, first sign-ins, steps done and so on. */
+  portalActivity: z.array(z.object({
+    event: z.string(),
+    at: z.string(),
+    who: z.string().nullable(),
+    stepTitle: z.string().nullable(),
   })),
 });
 
@@ -640,10 +663,19 @@ export const crmCall = z.object({
   organizationId: z.string(),
   organizationName: z.string(),
 });
+/** An onboarding step of a client that is waiting on the owner. */
+export const crmClientStep = z.object({
+  stepId: z.string(),
+  title: z.string(),
+  dueAt: z.string().nullable(),
+  organizationId: z.string(),
+  organizationName: z.string(),
+});
 export const crmTodayResponse = z.object({
   tasks: z.array(crmTask),
   followUps: z.array(crmFollowUp),
   calls: z.array(crmCall),
+  clientSteps: z.array(crmClientStep),
 });
 
 /** POST /admin/crm/tasks */
@@ -659,6 +691,7 @@ export const setTaskDoneRequest = z.object({ done: z.boolean() });
 export type CrmTask = z.output<typeof crmTask>;
 export type CrmFollowUp = z.output<typeof crmFollowUp>;
 export type CrmCall = z.output<typeof crmCall>;
+export type CrmClientStep = z.output<typeof crmClientStep>;
 /** GET /admin/crm/funnel: counts by source and stage, and the tracked links. */
 export const funnelRow = z.object({
   source: z.string(),
@@ -681,6 +714,20 @@ export const crmFunnelResponse = z.object({ sources: z.array(funnelRow), links: 
 /** POST /admin/crm/links. The slug is made from the label (lowercase words joined by hyphens). */
 export const addLinkRequest = z.object({ label: requiredText(60) });
 export const addLinkResponse = z.object({ id: z.string(), slug: z.string() });
+
+/**
+ * GET /admin/clients/:id/preview?personId=: the portal as one person of that
+ * client sees it (Home and Getting started), read only. Without personId, the
+ * first person with portal access is used.
+ */
+export const clientPreviewResponse = z.object({
+  organizationName: z.string(),
+  people: z.array(z.object({ id: z.string(), name: z.string().nullable(), email: z.string() })),
+  personId: z.string().nullable(),
+  overview: overviewResponse.nullable(),
+  steps: clientStepsResponse.nullable(),
+});
+export type ClientPreview = z.output<typeof clientPreviewResponse>;
 
 export type FunnelRow = z.output<typeof funnelRow>;
 export type TrackedLink = z.output<typeof trackedLink>;
