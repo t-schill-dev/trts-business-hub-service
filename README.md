@@ -4,7 +4,13 @@ API for the TRTS client portal. A Cloudflare Worker (Hono, TypeScript). The Vue 
 [trts-client-portal-web](https://github.com/t-schill-dev/trts-client-portal-web) talks only to this API.
 The browser never talks to the database.
 
-Plan: "Client Portal Plan (Combined, November 2026)", including the addendum "Architecture decision B".
+Plans and design live in the web repo, which is the source of truth for both repos:
+
+- [Business hub plan](https://github.com/t-schill-dev/trts-client-portal-web/blob/uat/docs/business-hub-plan.md): the whole hub (CRM, client portal, email inbox, Books view of Ledgerline, Claude automations, lead sources), 25 November 2026.
+- [Client portal plan](https://github.com/t-schill-dev/trts-client-portal-web/blob/uat/docs/client-portal-plan.md): portal build details, phases, checklist, including the addendum "Architecture decision B".
+- [Architecture](https://github.com/t-schill-dev/trts-client-portal-web/blob/uat/docs/architecture.md) and [DESIGN.md](https://github.com/t-schill-dev/trts-client-portal-web/blob/uat/DESIGN.md).
+
+The old Google Doc "Client Portal Plan (Combined, November 2026)" is no longer updated.
 
 ## What exists (Phase 1 skeleton)
 
