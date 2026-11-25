@@ -729,6 +729,25 @@ export const clientPreviewResponse = z.object({
 });
 export type ClientPreview = z.output<typeof clientPreviewResponse>;
 
+/** GET /admin/staff: the staff accounts (owner and assistant). */
+export const staffMember = z.object({
+  id: z.string(),
+  email: z.string(),
+  role: z.enum(['owner', 'assistant']),
+  active: z.boolean(),
+  createdAt: z.string(),
+  hasSignedIn: z.boolean(),
+  lastSignInAt: z.string().nullable(),
+  you: z.boolean(),
+});
+export const staffListResponse = z.object({ staff: z.array(staffMember) });
+/** POST /admin/staff (owner only, asks for the authenticator code again). */
+export const addAssistantRequest = z.object({ email, totpCode });
+export const addAssistantResponse = z.object({ id: z.string() });
+/** POST /admin/staff/:id/remove (owner only, assistants only, asks for the code again). */
+export const removeStaffRequest = z.object({ totpCode });
+export type StaffMember = z.output<typeof staffMember>;
+
 export type FunnelRow = z.output<typeof funnelRow>;
 export type TrackedLink = z.output<typeof trackedLink>;
 export type CrmRecord = z.output<typeof crmRecordResponse>;

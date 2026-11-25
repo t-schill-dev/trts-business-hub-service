@@ -21,6 +21,7 @@ const STATUS: Record<string, 400 | 403 | 404 | 409> = {
   people_limit: 409,
   limit_below_active: 409,
   is_approver: 409,
+  already_staff: 409,
   step_not_open: 409,
   step_locked: 409,
   steps_open: 409,
