@@ -18,7 +18,8 @@ const body = z.object({
   email: z.string().trim().min(3).max(320),
   organization: z.string().trim().max(200).optional(),
   message: z.string().trim().max(3900).optional(),
-  source: z.enum(['website_form', 'price_estimator']),
+  /** Which form: business site contact form, its price estimator, or the portfolio (saigeschill.com) form. */
+  source: z.enum(['website_form', 'price_estimator', 'portfolio_form']),
   /** Price estimator answers, kept as text in the lead's note. */
   estimate: z.string().trim().max(1500).optional(),
   /** Honeypot: people leave it empty; bots fill it. */
@@ -28,7 +29,11 @@ const body = z.object({
   ref: z.string().trim().max(60).optional(),
 });
 
-const SOURCE_WORDS = { website_form: 'the website form', price_estimator: 'the price estimator' } as const;
+const SOURCE_WORDS = {
+  website_form: 'the website form',
+  price_estimator: 'the price estimator',
+  portfolio_form: 'the portfolio contact form',
+} as const;
 
 export type VerifyCaptcha = (token: string, ip: string | null, secret: string) => Promise<boolean>;
 

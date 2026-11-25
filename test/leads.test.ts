@@ -105,6 +105,11 @@ describe('public lead intake', () => {
     expect((await limited.post('/api/public/leads', lead(), h)).status).toBe(429);
   });
 
+  it('accepts the portfolio form as its own source', async () => {
+    expect((await send(lead({ source: 'portfolio_form' }))).status).toBe(200);
+    expect(((await pg.query(`select source from portal.organizations`)).rows[0] as any).source).toBe('portfolio_form');
+  });
+
   it('counts a lead for a known tracked link and ignores unknown link names', async () => {
     await pg.query(`insert into portal.crm_links (slug, label) values ('linkedin-access', 'LinkedIn post: access')`);
     await send(lead({ ref: 'LinkedIn-Access' }));

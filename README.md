@@ -237,7 +237,7 @@ Setup, per environment:
 ## Website messages (public lead intake)
 
 `POST /api/public/leads` takes the business website's contact form and price
-estimator. It checks, in order: the website origin (`LEAD_ALLOWED_ORIGINS`), a
+estimator, and the portfolio (saigeschill.com) contact form (source `portfolio_form`). It checks, in order: the website origin (`LEAD_ALLOWED_ORIGINS`), a
 rate limit of 5 per minute per visitor address (`LEAD_RATE_LIMIT`, in
 wrangler.jsonc), the hidden spam trap (`website`) and the Cloudflare Turnstile
 token (`TURNSTILE_SECRET`). A new email becomes a lead with a deal in "To
