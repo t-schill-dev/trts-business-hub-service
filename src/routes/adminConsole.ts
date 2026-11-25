@@ -113,6 +113,55 @@ adminConsoleRoutes.get(
   }),
 );
 
+/**
+ * Preview client view: Home and Getting started as one of the client's people
+ * sees them, read only (GET only, so the assistant may open it too). The person
+ * must be an active member of this client; the client functions then scope
+ * everything to that person's own organization, as they do for the client.
+ */
+adminConsoleRoutes.get(
+  '/clients/:id/preview',
+  handle(async (c) => {
+    const organizationId = pathId(c);
+    const { db, site } = c.get('deps');
+    const client = await db.rpc<{
+      organization: { name: string };
+      people: { id: string; email: string; displayName: string | null; active: boolean; invitedAt: string | null }[];
+    } | null>('admin_get_client', { organizationId, now: nowIso(c) });
+    if (!client) return c.json({ error: 'not_found' }, 404);
+    const people = client.people.filter((x) => x.active);
+    const wanted = c.req.query('personId');
+    const chosen = wanted
+      ? people.find((x) => x.id === wanted)
+      : (people.find((x) => x.invitedAt) ?? people[0]);
+    if (wanted && !chosen) return c.json({ error: 'not_found' }, 404);
+    let overview: Record<string, unknown> | null = null;
+    let steps: unknown = null;
+    if (chosen) {
+      const r = await db.rpc<Record<string, unknown>>('client_overview', { personId: chosen.id });
+      overview = {
+        nextStep: null,
+        approverStep: null,
+        stepsDone: 0,
+        stepsTotal: 0,
+        waitingOnYou: [],
+        waitingOnApprover: [],
+        waitingOnOwner: [],
+        ...r,
+        contact: { name: site.ownerName, title: site.ownerTitle, email: site.contactEmail },
+      };
+      steps = await db.rpc('client_steps', { personId: chosen.id });
+    }
+    return send(c, api.clientPreviewResponse, {
+      organizationName: client.organization.name,
+      people: people.map((x) => ({ id: x.id, name: x.displayName || null, email: x.email })),
+      personId: chosen?.id ?? null,
+      overview,
+      steps,
+    });
+  }),
+);
+
 /** Archive a client (hidden from the list, nothing else changes) or restore it. */
 adminConsoleRoutes.post(
   '/clients/:id/archive',

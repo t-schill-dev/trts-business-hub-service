@@ -303,3 +303,110 @@ describe('Funnel and tracked links', () => {
     expect((await post('/links', { label: 'Other' }, ASSISTANT)).status).toBe(403);
   });
 });
+
+describe('CRM and portal as one record', () => {
+  async function invitedClient(send = true) {
+    const { body } = await addLead();
+    const t = (await (await ctx.call('/api/admin/templates/default', { headers: asStaff(OWNER) })).json()) as any;
+    const r = await ctx.call(`/api/admin/crm/contacts/${body.organizationId}/invite`, {
+      method: 'POST', headers: { ...asStaff(OWNER), ...json },
+      body: JSON.stringify({
+        organization: { name: 'Youth camp nonprofit', peopleLimit: 3 },
+        project: { name: 'Staff training course' },
+        contacts: [{ displayName: 'Jordan P.', email: 'jordan@camp.example' }],
+        approverIndex: 0, links: {}, steps: t.items, send,
+      }),
+    });
+    expect(r.status).toBe(201);
+    return body.organizationId as string;
+  }
+  const record = async (orgId: string, who = OWNER) =>
+    (await (await ctx.call(`/api/admin/crm/contacts/${orgId}`, { headers: asStaff(who) })).json()) as any;
+
+  it('a lead has no portal side; a client shows project progress, people and portal activity', async () => {
+    const { body } = await addLead();
+    const asLead = await record(body.organizationId);
+    expect(asLead.portal).toBeNull();
+    expect(asLead.portalActivity).toEqual([]);
+
+    const orgId = await invitedClient();
+    const person = (await pg.query<{ id: string }>(`select id from portal.people where organization_id = $1`, [orgId])).rows[0]!;
+    await pg.query(`insert into portal.sign_in_log (person_id, organization_id, event) values ($1, $2, 'signed_in')`, [person.id, orgId]);
+    await pg.query(`insert into portal.sign_in_log (person_id, organization_id, event) values ($1, $2, 'signed_in')`, [person.id, orgId]);
+
+    const r = await record(orgId);
+    expect(r.portal).toMatchObject({ projectName: 'Staff training course' });
+    expect(r.portal.stepsTotal).toBeGreaterThan(r.portal.stepsDone);
+    expect(r.portal.people).toHaveLength(1);
+    expect(r.portal.people[0]).toMatchObject({ name: 'Jordan P.', email: 'jordan@camp.example' });
+    expect(r.portal.people[0].invitedAt).not.toBeNull();
+    expect(r.portal.people[0].lastSignInAt).not.toBeNull();
+    const events = r.portalActivity.map((a: any) => a.event);
+    expect(events.filter((e: string) => e === 'first_sign_in')).toHaveLength(1); // only the first one
+    expect(events).not.toContain('lead_invited'); // already on the sales timeline
+    // the assistant reads the same record
+    expect((await record(orgId, ASSISTANT)).portal.people).toHaveLength(1);
+  });
+
+  it('archiving makes a Past client that stays in Contacts; restoring makes a Client again', async () => {
+    const orgId = await invitedClient(false);
+    const archive = (archived: boolean, who = OWNER) =>
+      ctx.call(`/api/admin/clients/${orgId}/archive`, {
+        method: 'POST', headers: { ...asStaff(who), ...json }, body: JSON.stringify({ archived }),
+      });
+    expect((await archive(true, ASSISTANT)).status).toBe(403);
+    expect((await archive(true)).status).toBe(200);
+    let list = (await (await ctx.call('/api/admin/crm/contacts', { headers: asStaff(OWNER) })).json()) as any;
+    expect(list.contacts.find((x: any) => x.organizationId === orgId).lifecycle).toBe('past_client');
+    expect((await record(orgId)).organization.archivedAt).not.toBeNull();
+    expect((await record(orgId)).portalActivity[0].event).toBe('client_archived');
+
+    expect((await archive(false)).status).toBe(200);
+    list = (await (await ctx.call('/api/admin/crm/contacts', { headers: asStaff(OWNER) })).json()) as any;
+    expect(list.contacts.find((x: any) => x.organizationId === orgId).lifecycle).toBe('client');
+  });
+
+  it('the database refuses an archive by the assistant even if the API let it through', async () => {
+    const orgId = await invitedClient(false);
+    await expect(pg.query(`select portal.admin_set_client_archived($1::jsonb)`, [
+      JSON.stringify({ adminId: ASSISTANT_ID, organizationId: orgId, archived: true }),
+    ])).rejects.toThrow(/not_owner/);
+  });
+
+  it('Today lists client steps waiting on the owner, not those of archived clients', async () => {
+    const orgId = await invitedClient(false);
+    const step = (await pg.query<{ id: string; title: string }>(
+      `select s.id, s.title from portal.steps s join portal.projects p on p.id = s.project_id
+        where p.organization_id = $1 and s.status = 'open' order by s.sort_order desc limit 1`, [orgId])).rows[0]!;
+    await pg.query(`update portal.steps set for_whom = 'owner', unlocks_after_step_id = null where id = $1`, [step.id]);
+    const today = async () => (await (await ctx.call('/api/admin/crm/today', { headers: asStaff(OWNER) })).json()) as any;
+    let t = await today();
+    expect(t.clientSteps.map((x: any) => x.stepId)).toContain(step.id);
+    expect(t.clientSteps[0]).toMatchObject({ organizationName: 'Youth camp nonprofit' });
+    await pg.query(`update portal.organizations set archived_at = now(), lifecycle = 'past_client' where id = $1`, [orgId]);
+    t = await today();
+    expect(t.clientSteps).toEqual([]);
+  });
+
+  it('Preview client view returns Home and Getting started for one of the client\'s people', async () => {
+    const orgId = await invitedClient();
+    const res = await ctx.call(`/api/admin/clients/${orgId}/preview`, { headers: asStaff(ASSISTANT) });
+    expect(res.status).toBe(200);
+    const p = (await res.json()) as any;
+    expect(p.organizationName).toBe('Youth camp nonprofit');
+    expect(p.people).toHaveLength(1);
+    expect(p.personId).toBe(p.people[0].id);
+    expect(p.overview.stepsTotal).toBeGreaterThan(0);
+    expect(p.steps.steps.length).toBe(p.overview.stepsTotal);
+
+    // a person of another client is refused
+    const other = await pg.query<{ id: string }>(
+      `insert into portal.organizations (name) values ('Other') returning id`);
+    const stranger = await pg.query<{ id: string }>(
+      `insert into portal.people (organization_id, email) values ($1, 'x@other.example') returning id`, [other.rows[0]!.id]);
+    const refused = await ctx.call(`/api/admin/clients/${orgId}/preview?personId=${stranger.rows[0]!.id}`, { headers: asStaff(OWNER) });
+    expect(refused.status).toBe(404);
+    // clients can't open it
+    expect((await ctx.call(`/api/admin/clients/${orgId}/preview`, { headers: { Cookie: `trts_session=tok:user-${CLIENT}:aal1` } })).status).toBeGreaterThanOrEqual(401);
+  });
+});
