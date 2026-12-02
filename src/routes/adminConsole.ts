@@ -208,6 +208,7 @@ adminConsoleRoutes.post(
       contacts: b.contacts,
       approverIndex: b.approverIndex,
       steps,
+      now: nowIso(c),
     });
 
     const r = api.createClientResponse;
