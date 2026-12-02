@@ -50,6 +50,9 @@ authRoutes.post('/request-code', async (c) => {
     }
 
     await directory.log('code_requested', subject);
+    // Sign-ups are off, so the email needs an account before a code can be sent.
+    // Staff added in Settings have none until their first sign-in.
+    if (admin && !admin.authUserId) await auth.ensureUser(email);
     await auth.sendCode(email);
   } catch (err) {
     // Same answer on failure so errors cannot be used to probe emails.
