@@ -28,6 +28,17 @@ describe('request-code', () => {
     expect(auth.sent).toEqual([alice.email]);
   });
 
+  it('creates the sign-in account for staff who have none yet, then sends the code', async () => {
+    const { post, auth, directory } = setup();
+    directory.admins.push({ id: 'staff-1', authUserId: null, email: 'helper@studio.example', role: 'assistant' });
+
+    const res = await post('/api/auth/request-code', { email: 'helper@studio.example' });
+
+    expect(res.status).toBe(202);
+    expect(auth.users.has('helper@studio.example')).toBe(true);
+    expect(auth.sent).toEqual(['helper@studio.example']);
+  });
+
   it('does not send a code to a removed person', async () => {
     const { post, auth, directory } = setup();
     directory.people.push({ ...alice });
