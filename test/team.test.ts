@@ -102,8 +102,8 @@ describe('team chat', () => {
   });
 
   it('keeps the new tables locked: row-level security on and no public function access', async () => {
-    const t = await pg.query(`select relname, relrowsecurity from pg_class where relname in ('team_messages','team_reads','team_alerts','team_channels')`);
-    expect(t.rows).toHaveLength(4);
+    const t = await pg.query(`select relname, relrowsecurity from pg_class where relname in ('team_messages','team_reads','team_alerts','team_channels','team_reactions')`);
+    expect(t.rows).toHaveLength(5);
     for (const r of t.rows as any[]) expect(r.relrowsecurity, r.relname).toBe(true);
   });
 });
@@ -182,6 +182,54 @@ describe('channels', () => {
     const id = await makeChannel('Proposals');
     await postTo(OWNER, id, 'ping');
     expect(await runTeamAlerts({ ...ctx.deps, now: () => new Date(ctx.now().getTime() + 11 * 60_000) })).toBe(1);
+  });
+});
+
+describe('reactions', () => {
+  const react = (who: string, id: string, emoji: string) =>
+    ctx.call(`/api/admin/team/messages/${id}/reactions`, asJson(who, 'POST', { emoji }));
+  const firstId = async () => ((await list(OWNER)).messages[0].id as string);
+
+  it('both people react; the same emoji again takes it off; counts and who are shown', async () => {
+    await post(OWNER, 'Proposal sent');
+    const id = await firstId();
+    expect(await (await react(ASSISTANT, id, '👍')).json()).toEqual({ reacted: true });
+    ctx.advance(1000);
+    expect(await (await react(OWNER, id, '👍')).json()).toEqual({ reacted: true });
+    ctx.advance(1000);
+    await react(OWNER, id, '🎉');
+    let m = (await list(OWNER)).messages[0];
+    expect(m.reactions).toEqual([
+      { emoji: '👍', count: 2, mine: true, by: ['assistant', 'owner'] },
+      { emoji: '🎉', count: 1, mine: true, by: ['owner'] },
+    ]);
+    expect((await list(ASSISTANT)).messages[0].reactions[1]).toMatchObject({ emoji: '🎉', mine: false });
+    expect(await (await react(OWNER, id, '👍')).json()).toEqual({ reacted: false });
+    m = (await list(OWNER)).messages[0];
+    expect(m.reactions.find((r: any) => r.emoji === '👍')).toMatchObject({ count: 1, mine: false });
+  });
+
+  it('works in channels and on contact comments, is not counted as unread, and refuses bad input', async () => {
+    const ch = await makeChannel('Proposals');
+    await postTo(OWNER, ch, 'In a channel');
+    const id = (await listChannel(OWNER, ch)).messages[0].id as string;
+    ctx.advance(1000);
+    expect((await react(ASSISTANT, id, '✅')).status).toBe(200);
+    expect((await summary(OWNER)).totalUnread).toBe(0);
+    expect((await react(OWNER, id, '🤮')).status).toBe(400);
+    expect((await react(OWNER, '00000000-0000-4000-8000-0000000000cc', '👍')).status).toBe(404);
+    const org = await addLead();
+    await post(OWNER, 'On a contact', org);
+    const cid = (await list(OWNER, org)).messages[0].id as string;
+    expect((await react(ASSISTANT, cid, '👀')).status).toBe(200);
+    expect((await list(OWNER, org)).messages[0].reactions).toHaveLength(1);
+  });
+
+  it('clients cannot react', async () => {
+    await post(OWNER, 'x');
+    const id = await firstId();
+    ctx.directory.people.push({ id: 'p1', authUserId: `user-${CLIENT}`, email: CLIENT } as any);
+    expect((await react(CLIENT, id, '👍')).status).toBe(403);
   });
 });
 

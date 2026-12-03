@@ -842,6 +842,16 @@ export function fieldName(path: readonly PropertyKey[]): string {
 // ------------------------------------------------------- team messages
 // One team chat plus a comment thread on each contact's record. Staff only.
 
+/** The emoji a person can react with (the database allows the same six). */
+export const REACTION_EMOJI = ['👍', '💙', '😂', '🎉', '👀', '✅'] as const;
+export const teamReaction = z.object({
+  emoji: z.enum(REACTION_EMOJI),
+  count: z.number(),
+  /** Whether you added this one. */
+  mine: z.boolean(),
+  /** Who added it, in order. */
+  by: z.array(z.enum(['owner', 'assistant'])),
+});
 export const teamMessage = z.object({
   id: z.string(),
   body: z.string(),
@@ -850,6 +860,7 @@ export const teamMessage = z.object({
   authorEmail: z.string(),
   mine: z.boolean(),
   mentionsMe: z.boolean(),
+  reactions: z.array(teamReaction),
 });
 export const teamListResponse = z.object({
   messages: z.array(teamMessage),
@@ -872,6 +883,10 @@ export const teamSummaryResponse = z.object({
   /** The other staff roles an @mention can name. */
   staff: z.array(z.enum(['owner', 'assistant'])),
 });
+/** POST /admin/team/messages/:id/reactions: adds the emoji, or takes it off if you already added it. */
+export const reactRequest = z.object({ emoji: z.enum(REACTION_EMOJI) });
+export const reactResponse = z.object({ reacted: z.boolean() });
+
 /** POST /admin/team/channels (owner only). */
 export const createChannelRequest = z.object({ name: requiredText(40) });
 export const createChannelResponse = z.object({ id: z.string() });

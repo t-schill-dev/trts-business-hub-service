@@ -41,6 +41,16 @@ teamRoutes.post(
   }),
 );
 
+// Reactions: the owner and the assistant both react (like messages, the one thing the assistant may write).
+teamRoutes.post(
+  '/messages/:id/reactions',
+  handle(async (c) => {
+    const b = await body(c, api.reactRequest);
+    const r = await c.get('deps').db.rpc('team_react', { adminId: adminId(c), messageId: c.req.param('id'), ...b, now: nowIso(c) });
+    return send(c, api.reactResponse, r);
+  }),
+);
+
 // Channels: the owner makes, renames and archives them; the assistant only reads and posts.
 teamRoutes.post(
   '/channels',
