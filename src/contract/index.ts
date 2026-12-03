@@ -960,12 +960,17 @@ export const startUploadRequest = z.object({
   itemId: id.optional(),
   /** Owner only: the From owner folder or Signed documents. */
   folder: z.enum(['from_owner', 'signed']).optional(),
+  /** Owner only: the proposal (moves the deal to Proposal sent) or the signed agreement (ticks the agreement step). */
+  purpose: z.enum(['proposal', 'signed_agreement']).optional(),
 });
 export const startUploadResponse = z.object({
   documentId: z.string(),
   uploadUrl: z.string(),
   contentType: z.string(),
   expiresInSeconds: z.number(),
+});
+export const proposalResponse = z.object({
+  proposal: z.object({ id: z.string(), name: z.string(), addedAt: z.string().nullable() }).nullable(),
 });
 export const downloadResponse = z.object({ url: z.string(), expiresInSeconds: z.number() });
 export const downloadLogResponse = z.object({
