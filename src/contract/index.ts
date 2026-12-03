@@ -823,3 +823,47 @@ export const teamSummaryResponse = z.object({
 });
 export type TeamMessage = z.output<typeof teamMessage>;
 export type TeamSummaryResponse = z.output<typeof teamSummaryResponse>;
+
+// ------------------------------------------------------------ hub calendar (step 1b)
+
+/** A calendar linked by a private iCal link. The link itself is never sent back. */
+export const calendarLink = z.object({
+  id: z.string(),
+  name: z.string(),
+  shown: z.boolean(),
+  createdAt: z.string().optional(),
+});
+export const calendarLinksResponse = z.object({ links: z.array(calendarLink) });
+
+/** POST /admin/calendar/links: the pasted link (webcal or https). */
+export const addCalendarLinkRequest = z.object({
+  url: z.string().trim().min(20).max(2000),
+});
+
+/** PATCH /admin/calendar/links/:id: tick a calendar on or off, or rename it. */
+export const updateCalendarLinkRequest = z
+  .object({
+    shown: z.boolean().optional(),
+    name: z.string().trim().min(1).max(200).optional(),
+  })
+  .refine((v) => v.shown !== undefined || v.name !== undefined, 'nothing to change');
+
+/** One event on the Calendar page: a calendar appointment or a booked Cal.com call. */
+export const calendarEvent = z.object({
+  id: z.string(),
+  title: z.string(),
+  startsAt: z.string(),
+  endsAt: z.string().nullable(),
+  allDay: z.boolean(),
+  source: z.enum(['calendar', 'booking']),
+  calendarId: z.string().nullable(),
+  calendarName: z.string().nullable(),
+});
+export const calendarEventsResponse = z.object({
+  calendars: z.array(calendarLink),
+  events: z.array(calendarEvent),
+  /** Calendars whose feed could not be read right now (names only). */
+  unreadable: z.array(z.string()),
+});
+export type CalendarLink = z.output<typeof calendarLink>;
+export type CalendarEvent = z.output<typeof calendarEvent>;
