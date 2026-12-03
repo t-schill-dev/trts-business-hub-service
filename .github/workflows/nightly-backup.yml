@@ -27,7 +27,7 @@ jobs:
           gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" \
             --symmetric --cipher-algo AES256 -o "backup-$(date -u +%Y-%m-%d).sql.gpg" backup.sql
           rm backup.sql
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: portal-db-backup
           path: backup-*.sql.gpg
