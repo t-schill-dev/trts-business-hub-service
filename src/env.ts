@@ -28,10 +28,16 @@ export interface Bindings {
    * localhost (set both in .dev.vars on your computer; see src/lib/testMode.ts).
    */
   TEST_MODE?: string;
+  /** Secrets. R2 access key pair for the files bucket (S3 address); the file routes answer 503 without them. */
+  R2_ACCESS_KEY_ID?: string;
+  R2_SECRET_ACCESS_KEY?: string;
   // Public config, set in wrangler.jsonc "vars" and read through src/config.ts.
   PORTAL_URL: string;
   /** Sender of welcome emails, on the domain verified in Resend. */
   MAIL_FROM: string;
+  /** Cloudflare account that owns the R2 buckets, and the private bucket for client files. */
+  R2_ACCOUNT_ID: string;
+  R2_FILES_BUCKET: string;
   /**
    * Cloudflare rate limiter for sign-in requests, per visitor address
    * (wrangler.jsonc "ratelimits"). Missing in local tests: then no limit.

@@ -14,6 +14,8 @@ import { meRoutes } from './routes/me';
 import { clientStepsRoutes } from './routes/clientSteps';
 import { adminRoutes } from './routes/admin';
 import { adminConsoleRoutes } from './routes/adminConsole';
+import type { Storage } from './lib/storage';
+import { fileRoutes } from './routes/files';
 import { crmRoutes } from './routes/crm';
 import { teamRoutes } from './routes/team';
 import { documensoWebhookRoutes } from './routes/documenso';
@@ -32,6 +34,8 @@ export interface Deps {
   now: () => Date;
   /** Business details (config/site.json): the contact card on the client Home. */
   site: SiteInfo;
+  /** Private file storage (R2); null when its secrets are not set: file routes then answer 503. */
+  storage: Storage | null;
   /** Checks a Turnstile token for the public lead route; tests replace it. */
   verifyCaptcha?: VerifyCaptcha;
   /** Reads the staff calendars' iCal feeds; tests replace it. Defaults to fetch. */
@@ -72,6 +76,8 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
   protectedApi.use('*', requireSession);
   protectedApi.route('/me', meRoutes);
   protectedApi.route('/me', clientStepsRoutes);
+  protectedApi.route('/me', fileRoutes.client);
+  protectedApi.route('/admin', fileRoutes.admin);
   protectedApi.route('/admin', adminRoutes);
   protectedApi.route('/admin', adminConsoleRoutes);
   protectedApi.route('/admin/crm', crmRoutes);

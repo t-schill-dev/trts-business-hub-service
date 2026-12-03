@@ -28,7 +28,9 @@
     "SUPABASE_URL": "https://evgtmsofjqlvulljppcl.supabase.co",
     "SUPABASE_ANON_KEY": "sb_publishable_yxPgfNBTZt3DvuAZX6Uvcw_S3utGjs7",
     "PORTAL_URL": "https://portal.traumaresponsive-trainingsolutions.com",
-    "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>"
+    "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>",
+    "R2_ACCOUNT_ID": "f46ccb36ec526afbe4351986573af69f",
+    "R2_FILES_BUCKET": "trts-portal-files"
   },
 
   // dev: pull request previews. Secrets for all new previews:
@@ -40,7 +42,9 @@
       "SUPABASE_URL": "https://evgtmsofjqlvulljppcl.supabase.co",
       "SUPABASE_ANON_KEY": "sb_publishable_yxPgfNBTZt3DvuAZX6Uvcw_S3utGjs7",
       "PORTAL_URL": "https://portal.traumaresponsive-trainingsolutions.com",
-      "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>"
+      "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>",
+      "R2_ACCOUNT_ID": "f46ccb36ec526afbe4351986573af69f",
+      "R2_FILES_BUCKET": "trts-portal-files"
     }
   },
 
@@ -56,7 +60,9 @@
         "SUPABASE_URL": "https://evgtmsofjqlvulljppcl.supabase.co",
         "SUPABASE_ANON_KEY": "sb_publishable_yxPgfNBTZt3DvuAZX6Uvcw_S3utGjs7",
         "PORTAL_URL": "https://portal.traumaresponsive-trainingsolutions.com",
-        "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>"
+        "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>",
+        "R2_ACCOUNT_ID": "f46ccb36ec526afbe4351986573af69f",
+        "R2_FILES_BUCKET": "trts-portal-files"
       }
     },
     // prod: the main branch, from go-live.
@@ -70,7 +76,9 @@
         "SUPABASE_URL": "https://evgtmsofjqlvulljppcl.supabase.co",
         "SUPABASE_ANON_KEY": "sb_publishable_yxPgfNBTZt3DvuAZX6Uvcw_S3utGjs7",
         "PORTAL_URL": "https://portal.traumaresponsive-trainingsolutions.com",
-        "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>"
+        "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>",
+        "R2_ACCOUNT_ID": "f46ccb36ec526afbe4351986573af69f",
+        "R2_FILES_BUCKET": "trts-portal-files"
       }
     }
   }

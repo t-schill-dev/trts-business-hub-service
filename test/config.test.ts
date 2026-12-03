@@ -9,7 +9,7 @@ import { testEnv, testSite } from './helpers';
 import { AUTH_REQUESTS_PER_MINUTE, LEADS_PER_MINUTE } from '../src/policy';
 
 const wrangler = new URL('../wrangler.jsonc', import.meta.url);
-const ENV_VARS = ['ENVIRONMENT', 'SUPABASE_URL', 'SUPABASE_ANON_KEY', 'PORTAL_URL', 'MAIL_FROM'];
+const ENV_VARS = ['ENVIRONMENT', 'SUPABASE_URL', 'SUPABASE_ANON_KEY', 'PORTAL_URL', 'MAIL_FROM', 'R2_ACCOUNT_ID', 'R2_FILES_BUCKET'];
 
 describe('config', () => {
   it('reads and tidies the Worker variables and site details', () => {

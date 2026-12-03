@@ -939,3 +939,35 @@ export const calendarEventsResponse = z.object({
 });
 export type CalendarLink = z.output<typeof calendarLink>;
 export type CalendarEvent = z.output<typeof calendarEvent>;
+
+// ------------------------------------------------------------------- files (Phase 4)
+export const fileFolder = z.enum(['from_client', 'from_owner', 'signed']);
+export const fileRecord = z.object({
+  id: z.string(),
+  folder: fileFolder,
+  name: z.string(),
+  size: z.number(),
+  contentType: z.string(),
+  readOnly: z.boolean(),
+  addedAt: z.string().nullable(),
+});
+export const filesResponse = z.object({ files: z.array(fileRecord) });
+/** Ask to upload. The API checks name, size and type, then answers with a short-lived link. */
+export const startUploadRequest = z.object({
+  name: requiredText(200),
+  size: z.number().int().positive().max(1024 * 1024 * 1024),
+  /** Client: the document request item this file answers (optional). */
+  itemId: id.optional(),
+  /** Owner only: the From owner folder or Signed documents. */
+  folder: z.enum(['from_owner', 'signed']).optional(),
+});
+export const startUploadResponse = z.object({
+  documentId: z.string(),
+  uploadUrl: z.string(),
+  contentType: z.string(),
+  expiresInSeconds: z.number(),
+});
+export const downloadResponse = z.object({ url: z.string(), expiresInSeconds: z.number() });
+export const downloadLogResponse = z.object({
+  downloads: z.array(z.object({ at: z.string(), name: z.string(), folder: fileFolder, by: z.string().nullable() })),
+});
