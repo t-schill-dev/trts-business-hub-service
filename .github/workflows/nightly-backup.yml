@@ -1,7 +1,9 @@
 name: Nightly database backup
 
 # Supabase Free has no backups. This dumps the portal data and the sign-in
-# users, encrypts the file, and keeps it as a private workflow artifact for 30 days.
+# users, encrypts the file, and keeps it for 30 days: as a private workflow artifact
+# and, since Phase 4, in the private R2 bucket trts-portal-backup (30-day delete rule
+# on the bucket). The artifact stays until a restore from R2 has been checked.
 on:
   schedule:
     - cron: '43 7 * * *'
@@ -33,3 +35,16 @@ jobs:
           path: backup-*.sql.gpg
           retention-days: 30
           if-no-files-found: error
+      - name: Copy to R2
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          BACKUP_BUCKET: trts-portal-backup
+        run: |
+          set -euo pipefail
+          test -n "$R2_ACCOUNT_ID" && test -n "$AWS_ACCESS_KEY_ID" && test -n "$AWS_SECRET_ACCESS_KEY" || { echo "Set the secrets R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY."; exit 1; }
+          for f in backup-*.sql.gpg; do
+            aws s3 cp "$f" "s3://$BACKUP_BUCKET/$f" --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
+          done
