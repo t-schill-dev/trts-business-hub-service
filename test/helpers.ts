@@ -9,6 +9,7 @@ import type {
 } from '../src/lib/directory';
 import type { Bindings, Session } from '../src/env';
 import type { Db } from '../src/lib/db';
+import type { Storage } from '../src/lib/storage';
 import type { LeadAlertEmail, Mailer, TeamAlertEmail, WelcomeEmail } from '../src/lib/mailer';
 
 export class FakeDirectory implements Directory {
@@ -50,6 +51,24 @@ export class FakeDirectory implements Directory {
   approvers = new Set<string>();
   async isApprover(personId: string) {
     return this.approvers.has(personId);
+  }
+}
+
+/** In-memory file storage: tests put bytes in `objects` the way the browser would. */
+export class FakeStorage implements Storage {
+  objects = new Map<string, Uint8Array>();
+  async uploadUrl(key: string) {
+    return `https://r2.test/up/${key}`;
+  }
+  async downloadUrl(key: string, name: string) {
+    return `https://r2.test/down/${key}?name=${encodeURIComponent(name)}`;
+  }
+  async inspect(key: string, headBytes: number) {
+    const o = this.objects.get(key);
+    return o ? { size: o.length, head: o.slice(0, headBytes) } : null;
+  }
+  async remove(key: string) {
+    this.objects.delete(key);
   }
 }
 
@@ -153,6 +172,8 @@ export const testEnv: Bindings = {
   SUPABASE_SERVICE_KEY: 'service',
   PORTAL_URL: 'https://portal.example.test',
   MAIL_FROM: 'Example Studio <noreply@mail.example.test>',
+  R2_ACCOUNT_ID: 'acct',
+  R2_FILES_BUCKET: 'bucket',
 };
 
 /** In-memory stand-in for Cloudflare's rate limiter: `limit` calls per key. */
@@ -174,7 +195,8 @@ export function setup(opts: { db?: Db; mailer?: Mailer | null; env?: Partial<Bin
   const directory = new FakeDirectory(clock);
   const auth = new FakeAuth();
   const mailer = opts.mailer === undefined ? new FakeMailer() : opts.mailer;
-  const deps: Deps = { auth, directory, db: opts.db ?? noDb, mailer, verifyToken, now: clock, site: testSite };
+  const storage = new FakeStorage();
+  const deps: Deps = { auth, directory, db: opts.db ?? noDb, mailer, verifyToken, now: clock, site: testSite, storage };
   const app = createApp(() => deps);
   const env: Bindings = { ...testEnv, ...opts.env };
   const call = (path: string, init: RequestInit = {}) =>
@@ -193,6 +215,7 @@ export function setup(opts: { db?: Db; mailer?: Mailer | null; env?: Partial<Bin
     });
   return {
     deps,
+    storage,
     now: clock,
     directory,
     auth,

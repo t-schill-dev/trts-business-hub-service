@@ -6,6 +6,7 @@ import { SupabaseRestDirectory } from './lib/directory';
 import { SupabaseAuthClient } from './lib/supabaseAuth';
 import { createTokenVerifier } from './lib/tokens';
 import { SupabaseRestDb } from './lib/db';
+import { R2Storage } from './lib/storage';
 import { ResendMailer } from './lib/mailer';
 
 // One verifier per Worker instance so the signing keys are cached.
@@ -20,6 +21,15 @@ function getDeps(env: Bindings): Deps {
     db: new SupabaseRestDb(cfg.supabaseUrl, env.SUPABASE_SERVICE_KEY),
     mailer: env.RESEND_API_KEY ? new ResendMailer(env.RESEND_API_KEY, cfg.mailFrom, cfg) : null,
     verifyToken: verifier,
+    storage:
+      env.R2_ACCESS_KEY_ID && env.R2_SECRET_ACCESS_KEY && env.R2_ACCOUNT_ID && env.R2_FILES_BUCKET
+        ? new R2Storage({
+            accountId: env.R2_ACCOUNT_ID,
+            bucket: env.R2_FILES_BUCKET,
+            accessKeyId: env.R2_ACCESS_KEY_ID,
+            secretAccessKey: env.R2_SECRET_ACCESS_KEY,
+          })
+        : null,
     now: () => new Date(),
     site: cfg,
   };
