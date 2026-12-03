@@ -563,6 +563,20 @@ export const createLeadRequest = z.object({
 });
 export const createLeadResponse = z.object({ organizationId: z.string(), dealId: z.string() });
 
+/**
+ * What the client sees in their portal right now, shown on the hub's sales side
+ * (pipeline cards and the contacts list). Same rows as the client list, so the
+ * hub and the portal can never disagree. Null for a lead (no portal yet).
+ */
+export const portalStage = z.object({
+  status: clientStatus,
+  phase: projectPhase.nullable(),
+  waitingOn: z.enum(['client', 'owner']).nullable(),
+  openSteps: z.number(),
+  overdueSteps: z.number(),
+});
+export type PortalStage = z.output<typeof portalStage>;
+
 export const crmBoardCard = z.object({
   dealId: z.string(),
   organizationId: z.string(),
@@ -575,6 +589,7 @@ export const crmBoardCard = z.object({
   nextStep: z.string().nullable(),
   lifecycle: z.enum(LIFECYCLES),
   proposalSentAt: z.string().nullable(),
+  portalStage: portalStage.nullable(),
 });
 export const crmBoardResponse = z.object({ cards: z.array(crmBoardCard) });
 
@@ -589,6 +604,7 @@ export const crmContactRow = z.object({
   stage: z.enum(CRM_STAGES).nullable(),
   followUpOn: z.string().nullable(),
   lastActivityAt: z.string().nullable(),
+  portalStage: portalStage.nullable(),
 });
 export const crmContactsResponse = z.object({ contacts: z.array(crmContactRow) });
 

@@ -413,6 +413,33 @@ describe('CRM and portal as one record', () => {
     expect((await record(orgId, ASSISTANT)).portal.people).toHaveLength(1);
   });
 
+  it('the pipeline and the contacts list show the stage the client sees, read live from the portal', async () => {
+    const { body: leadOnly } = await addLead({ organizationName: 'Still a lead', email: 'lead@lead.example' });
+    const orgId = await invitedClient();
+    const board = async (who = OWNER) =>
+      (await (await ctx.call('/api/admin/crm/board', { headers: asStaff(who) })).json()) as any;
+    const contacts = async () =>
+      (await (await ctx.call('/api/admin/crm/contacts', { headers: asStaff(OWNER) })).json()) as any;
+    const card = (b: any, id: string) => b.cards.find((x: any) => x.organizationId === id);
+
+    let b = await board();
+    expect(card(b, leadOnly.organizationId).portalStage).toBeNull();
+    const open = (await pg.query<{ n: number }>(
+      `select count(*)::int as n from portal.steps s join portal.projects p on p.id = s.project_id
+        where p.organization_id = $1 and s.status = 'open'`, [orgId])).rows[0]!.n;
+    expect(card(b, orgId).portalStage).toMatchObject({ status: 'active', phase: 'onboarding', openSteps: open });
+    expect(['client', 'owner']).toContain(card(b, orgId).portalStage.waitingOn);
+    const row = (await contacts()).contacts.find((x: any) => x.organizationId === orgId);
+    expect(row.portalStage).toEqual(card(b, orgId).portalStage);
+
+    // a change on the portal side shows on the hub at once (no copy is kept)
+    await pg.query(`update portal.steps set status = 'done', completed_at = now(), completed_by_admin = $2
+                     where project_id in (select id from portal.projects where organization_id = $1)`, [orgId, OWNER_ID]);
+    await pg.query(`update portal.projects set phase = 'project' where organization_id = $1`, [orgId]);
+    b = await board(ASSISTANT); // the assistant reads the same
+    expect(card(b, orgId).portalStage).toMatchObject({ phase: 'project', openSteps: 0, waitingOn: null });
+  });
+
   it('archiving makes a Past client that stays in Contacts; restoring makes a Client again', async () => {
     const orgId = await invitedClient(false);
     const archive = (archived: boolean, who = OWNER) =>

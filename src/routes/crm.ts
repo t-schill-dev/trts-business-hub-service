@@ -15,19 +15,40 @@ crmRoutes.use('*', requireAdmin, requireAal2);
 
 const adminId = (c: Ctx) => c.get('admin')!.id;
 
+/**
+ * The portal stage of every client, by organization id: the same rows the
+ * client list reads (phase, who has the ball, open steps), so the sales side of
+ * the hub shows exactly what the client sees in their portal. No copy is kept.
+ */
+async function portalStages(c: Ctx): Promise<Map<string, api.PortalStage>> {
+  const rows = await c.get('deps').db.rpc<(api.PortalStage & { id: string })[]>('admin_list_clients', { now: nowIso(c) });
+  return new Map(rows.map((r) => [r.id, {
+    status: r.status, phase: r.phase, waitingOn: r.waitingOn, openSteps: r.openSteps, overdueSteps: r.overdueSteps,
+  }]));
+}
+
+const withStage = <T extends { organizationId: string; lifecycle: string }>(rows: T[], stages: Map<string, api.PortalStage>) =>
+  rows.map((r) => ({ ...r, portalStage: r.lifecycle === 'lead' ? null : stages.get(r.organizationId) ?? null }));
+
 crmRoutes.get(
   '/board',
   handle(async (c) => {
-    const cards = await c.get('deps').db.rpc('crm_board', {});
-    return send(c, api.crmBoardResponse, { cards });
+    const [cards, stages] = await Promise.all([
+      c.get('deps').db.rpc<{ organizationId: string; lifecycle: string }[]>('crm_board', {}),
+      portalStages(c),
+    ]);
+    return send(c, api.crmBoardResponse, { cards: withStage(cards, stages) });
   }),
 );
 
 crmRoutes.get(
   '/contacts',
   handle(async (c) => {
-    const contacts = await c.get('deps').db.rpc('crm_list_contacts', {});
-    return send(c, api.crmContactsResponse, { contacts });
+    const [contacts, stages] = await Promise.all([
+      c.get('deps').db.rpc<{ organizationId: string; lifecycle: string }[]>('crm_list_contacts', {}),
+      portalStages(c),
+    ]);
+    return send(c, api.crmContactsResponse, { contacts: withStage(contacts, stages) });
   }),
 );
 
