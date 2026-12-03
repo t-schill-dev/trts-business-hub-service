@@ -149,3 +149,45 @@ describe('files', () => {
     expect((await up('dana@harbor.example', { name: 'A.pdf', size: 10 })).status).toBe(503);
   });
 });
+
+describe('proposal and signed agreement uploads', () => {
+  async function ownerUpload(organizationId: string, name: string, purpose: string) {
+    const r = await ctx.post(`/api/admin/clients/${organizationId}/files/upload`, { name, size: 100, purpose }, admin);
+    expect(r.status).toBe(201);
+    const j = await json(r);
+    ctx.storage.objects.set(new URL(j.uploadUrl).pathname.split('/up/')[1]!, pdf(100));
+    expect((await ctx.post(`/api/admin/files/${j.documentId}/complete`, {}, admin)).status).toBe(200);
+    return j.documentId as string;
+  }
+
+  it('the proposal appears for the client and moves the open deal to Proposal sent', async () => {
+    const { organizationId } = await addClient('Harbor Health', harbor);
+    await pg.query(`insert into portal.crm_deals (organization_id, title, stage) values ($1, 'Course', 'in_conversation')`, [organizationId]);
+    expect((await json(await ctx.call('/api/me/proposal', { headers: as('dana@harbor.example') }))).proposal).toBeNull();
+    await ownerUpload(organizationId, 'Proposal.pdf', 'proposal');
+    const p = await json(await ctx.call('/api/me/proposal', { headers: as('lee@harbor.example') }));
+    expect(p.proposal).toEqual(expect.objectContaining({ name: 'Proposal.pdf' }));
+    const deal = await pg.query<{ stage: string; proposal_sent_at: string | null }>(`select stage, proposal_sent_at from portal.crm_deals where organization_id = $1`, [organizationId]);
+    expect(deal.rows[0]!.stage).toBe('proposal_sent');
+    expect(deal.rows[0]!.proposal_sent_at).not.toBeNull();
+  });
+
+  it('the signed agreement ticks the agreement step and leaves the deal alone', async () => {
+    const { organizationId } = await addClient('Harbor Health', harbor);
+    await pg.query(`insert into portal.crm_deals (organization_id, title, stage) values ($1, 'Course', 'proposal_sent')`, [organizationId]);
+    await ownerUpload(organizationId, 'Agreement signed.pdf', 'signed_agreement');
+    const step = await pg.query<{ status: string }>(`select s.status from portal.steps s join portal.projects p on p.id = s.project_id where p.organization_id = $1 and s.link_slot = 'agreement'`, [organizationId]);
+    expect(step.rows[0]!.status).toBe('done');
+    const deal = await pg.query<{ stage: string }>(`select stage from portal.crm_deals where organization_id = $1`, [organizationId]);
+    expect(deal.rows[0]!.stage).toBe('proposal_sent');
+    const files = await json(await ctx.call('/api/me/files', { headers: as('dana@harbor.example') }));
+    expect(files.files).toEqual([expect.objectContaining({ folder: 'signed', readOnly: true })]);
+  });
+
+  it('a client cannot read another client\'s proposal', async () => {
+    const a = await addClient('Harbor Health', harbor);
+    await addClient('Pine Camp', [{ displayName: 'Sam Cole', email: 'sam@pine.example' }]);
+    await ownerUpload(a.organizationId, 'Proposal.pdf', 'proposal');
+    expect((await json(await ctx.call('/api/me/proposal', { headers: as('sam@pine.example') }))).proposal).toBeNull();
+  });
+});

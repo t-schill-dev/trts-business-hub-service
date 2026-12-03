@@ -36,6 +36,7 @@ async function start(c: Ctx, begin: (extra: Record<string, unknown>) => Promise<
     contentType,
     itemId: b.itemId ?? null,
     folder: b.folder,
+    purpose: b.purpose ?? null,
     now: nowIso(c),
   });
   const uploadUrl = await storage.uploadUrl(r2Key, contentType);
@@ -88,6 +89,14 @@ client.get(
 client.post(
   '/files/upload',
   handle((c) => start(c, (extra) => c.get('deps').db.rpc('client_begin_upload', { personId: personId(c), ...extra }))),
+);
+client.get(
+  '/proposal',
+  requireClient,
+  handle(async (c) => {
+    const proposal = await c.get('deps').db.rpc('client_proposal', { personId: personId(c) });
+    return send(c, api.proposalResponse, { proposal: proposal ?? null });
+  }),
 );
 client.post('/files/:id/complete', handle((c) => complete(c, { personId: personId(c) })));
 client.get('/files/:id/download', handle((c) => download(c, { personId: personId(c) })));
