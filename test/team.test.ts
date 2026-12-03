@@ -102,9 +102,134 @@ describe('team chat', () => {
   });
 
   it('keeps the new tables locked: row-level security on and no public function access', async () => {
-    const t = await pg.query(`select relname, relrowsecurity from pg_class where relname in ('team_messages','team_reads','team_alerts')`);
-    expect(t.rows).toHaveLength(3);
+    const t = await pg.query(`select relname, relrowsecurity from pg_class where relname in ('team_messages','team_reads','team_alerts','team_channels','team_reactions')`);
+    expect(t.rows).toHaveLength(5);
     for (const r of t.rows as any[]) expect(r.relrowsecurity, r.relname).toBe(true);
+  });
+});
+
+const asJson = (who: string, method: string, bodyObj?: unknown) => ({
+  method, headers: { ...asStaff(who), ...json }, body: bodyObj === undefined ? undefined : JSON.stringify(bodyObj),
+});
+const makeChannel = async (name: string) => ((await (await ctx.call('/api/admin/team/channels', asJson(OWNER, 'POST', { name }))).json()) as any).id as string;
+const postTo = (who: string, channelId: string, text: string) =>
+  ctx.call('/api/admin/team/messages', asJson(who, 'POST', { body: text, channelId }));
+const listChannel = async (who: string, channelId: string) =>
+  (await (await ctx.call(`/api/admin/team/messages?channelId=${channelId}`, { headers: asStaff(who) })).json()) as any;
+
+describe('channels', () => {
+  it('starts with General; the owner adds a channel and both people post and read in it', async () => {
+    const s0 = await summary(OWNER);
+    expect(s0.channels).toMatchObject([{ name: 'General', isGeneral: true, unread: 0 }]);
+    const id = await makeChannel('Proposals');
+    expect((await postTo(OWNER, id, 'Draft for the camp is ready')).status).toBe(201);
+    await post(OWNER, 'Something for General');
+    const s = await summary(ASSISTANT);
+    expect(s.channels).toMatchObject([
+      { name: 'General', unread: 1 },
+      { name: 'Proposals', unread: 1 },
+    ]);
+    expect(s.teamUnread).toBe(2);
+    expect((await listChannel(ASSISTANT, id)).messages.map((m: any) => m.body)).toEqual(['Draft for the camp is ready']);
+    expect((await list(ASSISTANT)).messages.map((m: any) => m.body)).toEqual(['Something for General']);
+    const s2 = await summary(ASSISTANT);
+    expect(s2.channels.map((c: any) => c.unread)).toEqual([0, 0]);
+    ctx.advance(1000);
+    expect((await postTo(ASSISTANT, id, 'Thanks, @owner')).status).toBe(201);
+    expect((await summary(OWNER)).channels[1]).toMatchObject({ unread: 1, mentions: 1 });
+  });
+
+  it('only the owner makes, renames or archives channels; names are unique', async () => {
+    const id = await makeChannel('Proposals');
+    expect((await ctx.call('/api/admin/team/channels', asJson(ASSISTANT, 'POST', { name: 'Mine' }))).status).toBe(403);
+    expect((await ctx.call(`/api/admin/team/channels/${id}`, asJson(ASSISTANT, 'PATCH', { name: 'X' }))).status).toBe(403);
+    expect((await ctx.call(`/api/admin/team/channels/${id}`, asJson(ASSISTANT, 'DELETE', {}))).status).toBe(403);
+    expect((await ctx.call('/api/admin/team/channels', asJson(OWNER, 'POST', { name: ' proposals ' }))).status).toBe(409);
+    expect((await ctx.call('/api/admin/team/channels', asJson(OWNER, 'POST', { name: '   ' }))).status).toBe(400);
+    expect((await ctx.call('/api/admin/team/channels', asJson(OWNER, 'POST', { name: 'x'.repeat(41) }))).status).toBe(400);
+    expect((await ctx.call(`/api/admin/team/channels/${id}`, asJson(OWNER, 'PATCH', { name: 'Client proposals' }))).status).toBe(200);
+    expect((await summary(OWNER)).channels.map((c: any) => c.name)).toEqual(['General', 'Client proposals']);
+  });
+
+  it('archiving hides a channel, stops its unread count and refuses new posts; General cannot be archived', async () => {
+    const id = await makeChannel('Old topic');
+    await postTo(OWNER, id, 'last word');
+    expect((await summary(ASSISTANT)).teamUnread).toBe(1);
+    expect((await ctx.call(`/api/admin/team/channels/${id}`, asJson(OWNER, 'DELETE', {}))).status).toBe(200);
+    const s = await summary(ASSISTANT);
+    expect(s.channels.map((c: any) => c.name)).toEqual(['General']);
+    expect(s.teamUnread).toBe(0);
+    expect((await postTo(OWNER, id, 'more')).status).toBe(404);
+    const general = s.channels[0].id as string;
+    expect((await ctx.call(`/api/admin/team/channels/${general}`, asJson(OWNER, 'DELETE', {}))).status).toBe(403);
+    // the name is free again once archived
+    expect((await ctx.call('/api/admin/team/channels', asJson(OWNER, 'POST', { name: 'Old topic' }))).status).toBe(201);
+  });
+
+  it('refuses unknown channels and clients', async () => {
+    expect((await postTo(OWNER, '00000000-0000-4000-8000-0000000000bb', 'hi')).status).toBe(404);
+    ctx.directory.people.push({ id: 'p1', authUserId: `user-${CLIENT}`, email: CLIENT } as any);
+    for (const [path, init] of [
+      ['/api/admin/team/channels', { method: 'POST', body: JSON.stringify({ name: 'Sneaky' }) }],
+      ['/api/admin/team/messages?channelId=00000000-0000-4000-8000-0000000000bb', {}],
+    ] as const) {
+      const r = await ctx.call(path, { ...init, headers: { ...asStaff(CLIENT), ...json } });
+      expect(r.status, path).toBe(403);
+    }
+  });
+
+  it('alert emails count unread messages in channels too', async () => {
+    const id = await makeChannel('Proposals');
+    await postTo(OWNER, id, 'ping');
+    expect(await runTeamAlerts({ ...ctx.deps, now: () => new Date(ctx.now().getTime() + 11 * 60_000) })).toBe(1);
+  });
+});
+
+describe('reactions', () => {
+  const react = (who: string, id: string, emoji: string) =>
+    ctx.call(`/api/admin/team/messages/${id}/reactions`, asJson(who, 'POST', { emoji }));
+  const firstId = async () => ((await list(OWNER)).messages[0].id as string);
+
+  it('both people react; the same emoji again takes it off; counts and who are shown', async () => {
+    await post(OWNER, 'Proposal sent');
+    const id = await firstId();
+    expect(await (await react(ASSISTANT, id, '👍')).json()).toEqual({ reacted: true });
+    ctx.advance(1000);
+    expect(await (await react(OWNER, id, '👍')).json()).toEqual({ reacted: true });
+    ctx.advance(1000);
+    await react(OWNER, id, '🎉');
+    let m = (await list(OWNER)).messages[0];
+    expect(m.reactions).toEqual([
+      { emoji: '👍', count: 2, mine: true, by: ['assistant', 'owner'] },
+      { emoji: '🎉', count: 1, mine: true, by: ['owner'] },
+    ]);
+    expect((await list(ASSISTANT)).messages[0].reactions[1]).toMatchObject({ emoji: '🎉', mine: false });
+    expect(await (await react(OWNER, id, '👍')).json()).toEqual({ reacted: false });
+    m = (await list(OWNER)).messages[0];
+    expect(m.reactions.find((r: any) => r.emoji === '👍')).toMatchObject({ count: 1, mine: false });
+  });
+
+  it('works in channels and on contact comments, is not counted as unread, and refuses bad input', async () => {
+    const ch = await makeChannel('Proposals');
+    await postTo(OWNER, ch, 'In a channel');
+    const id = (await listChannel(OWNER, ch)).messages[0].id as string;
+    ctx.advance(1000);
+    expect((await react(ASSISTANT, id, '✅')).status).toBe(200);
+    expect((await summary(OWNER)).totalUnread).toBe(0);
+    expect((await react(OWNER, id, '🤮')).status).toBe(400);
+    expect((await react(OWNER, '00000000-0000-4000-8000-0000000000cc', '👍')).status).toBe(404);
+    const org = await addLead();
+    await post(OWNER, 'On a contact', org);
+    const cid = (await list(OWNER, org)).messages[0].id as string;
+    expect((await react(ASSISTANT, cid, '👀')).status).toBe(200);
+    expect((await list(OWNER, org)).messages[0].reactions).toHaveLength(1);
+  });
+
+  it('clients cannot react', async () => {
+    await post(OWNER, 'x');
+    const id = await firstId();
+    ctx.directory.people.push({ id: 'p1', authUserId: `user-${CLIENT}`, email: CLIENT } as any);
+    expect((await react(CLIENT, id, '👍')).status).toBe(403);
   });
 });
 

@@ -842,6 +842,17 @@ export function fieldName(path: readonly PropertyKey[]): string {
 // ------------------------------------------------------- team messages
 // One team chat plus a comment thread on each contact's record. Staff only.
 
+/** The emoji a person can react with (the database allows the same six). */
+export const REACTION_EMOJI = ['👍', '💙', '😂', '🎉', '👀', '✅'] as const;
+export type ReactionEmoji = (typeof REACTION_EMOJI)[number];
+export const teamReaction = z.object({
+  emoji: z.enum(REACTION_EMOJI),
+  count: z.number(),
+  /** Whether you added this one. */
+  mine: z.boolean(),
+  /** Who added it, in order. */
+  by: z.array(z.enum(['owner', 'assistant'])),
+});
 export const teamMessage = z.object({
   id: z.string(),
   body: z.string(),
@@ -850,25 +861,38 @@ export const teamMessage = z.object({
   authorEmail: z.string(),
   mine: z.boolean(),
   mentionsMe: z.boolean(),
+  reactions: z.array(teamReaction),
 });
 export const teamListResponse = z.object({
   messages: z.array(teamMessage),
   /** When this person last opened the conversation (before this open), to mark where new ones start. */
   previousReadAt: z.string().nullable(),
 });
-/** POST /admin/team/messages. No organizationId = the team chat. */
+/** POST /admin/team/messages. organizationId = a comment on that contact; otherwise channelId (none = General). */
 export const postTeamMessageRequest = z.object({
   organizationId: z.string().optional(),
+  channelId: z.string().optional(),
   body: requiredText(4000),
 });
 export const teamSummaryResponse = z.object({
   teamUnread: z.number(),
   mentionsUnread: z.number(),
   totalUnread: z.number(),
+  /** Open channels, General first. */
+  channels: z.array(z.object({ id: z.string(), name: z.string(), isGeneral: z.boolean(), unread: z.number(), mentions: z.number() })),
   records: z.array(z.object({ organizationId: z.string(), organizationName: z.string(), unread: z.number() })),
   /** The other staff roles an @mention can name. */
   staff: z.array(z.enum(['owner', 'assistant'])),
 });
+/** POST /admin/team/messages/:id/reactions: adds the emoji, or takes it off if you already added it. */
+export const reactRequest = z.object({ emoji: z.enum(REACTION_EMOJI) });
+export const reactResponse = z.object({ reacted: z.boolean() });
+
+/** POST /admin/team/channels (owner only). */
+export const createChannelRequest = z.object({ name: requiredText(40) });
+export const createChannelResponse = z.object({ id: z.string() });
+/** PATCH /admin/team/channels/:id (owner only). */
+export const renameChannelRequest = z.object({ name: requiredText(40) });
 export type TeamMessage = z.output<typeof teamMessage>;
 export type TeamSummaryResponse = z.output<typeof teamSummaryResponse>;
 
