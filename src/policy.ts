@@ -28,6 +28,13 @@ export const RESEND_WAIT_MS = 60_000;
 export const AUTH_REQUESTS_PER_MINUTE = 10;
 
 /**
+ * Website messages (POST /api/public/leads) per visitor address per minute.
+ * Like the sign-in limit, the number lives in wrangler.jsonc "ratelimits"
+ * (LEAD_RATE_LIMIT); this copy is what the config test checks it against.
+ */
+export const LEADS_PER_MINUTE = 5;
+
+/**
  * Free signing allowances per month (addendum "Backup signing provider",
  * November 13, 2026): PandaDoc Free sends 5 documents a month, Documenso's
  * free hosted plan another 5. The portal suggests PandaDoc until its 5 are

@@ -9,7 +9,7 @@ import type {
 } from '../src/lib/directory';
 import type { Bindings, Session } from '../src/env';
 import type { Db } from '../src/lib/db';
-import type { Mailer, TeamAlertEmail, WelcomeEmail } from '../src/lib/mailer';
+import type { LeadAlertEmail, Mailer, TeamAlertEmail, WelcomeEmail } from '../src/lib/mailer';
 
 export class FakeDirectory implements Directory {
   people: PersonRecord[] = [];
@@ -127,6 +127,11 @@ export class FakeMailer implements Mailer {
   alerts: TeamAlertEmail[] = [];
   async sendTeamAlert(mail: TeamAlertEmail) {
     this.alerts.push(mail);
+  }
+  leadAlerts: LeadAlertEmail[] = [];
+  async sendLeadAlert(mail: LeadAlertEmail) {
+    if (this.failFor.has(mail.to)) throw new Error('resend down');
+    this.leadAlerts.push(mail);
   }
 }
 

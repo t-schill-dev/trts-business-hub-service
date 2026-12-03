@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { setup, fakeRateLimit } from './helpers';
+import { setup, fakeRateLimit, FakeMailer } from './helpers';
 import { freshDatabase, PgDb } from './pgDb';
 import type { PGlite } from '@electric-sql/pglite';
+import { leadAlertEmail } from '../src/lib/mailer';
 
 const ORIGIN = 'https://site.example.test';
 let pg: PGlite;
@@ -126,5 +127,50 @@ describe('public lead intake', () => {
     const h = { Origin: ORIGIN, 'cf-connecting-ip': '1.2.3.4' };
     expect((await limited.post('/api/public/leads', lead(), h)).status).toBe(200);
     expect((await limited.post('/api/public/leads', lead(), h)).status).toBe(429);
+  });
+
+  it('accepts the portfolio form as its own source', async () => {
+    expect((await send(lead({ source: 'portfolio_form' }))).status).toBe(200);
+    expect(((await pg.query(`select source from portal.organizations`)).rows[0] as any).source).toBe('portfolio_form');
+  });
+
+  it('counts a lead for a known tracked link and ignores unknown link names', async () => {
+    await pg.query(`insert into portal.crm_links (slug, label) values ('linkedin-access', 'LinkedIn post: access')`);
+    await send(lead({ ref: 'LinkedIn-Access' }));
+    await send(lead({ email: 'other@camp.example', organization: 'Other Camp', ref: 'nope' }));
+    const rows = (await pg.query(`select name, source from portal.organizations order by name`)).rows as any[];
+    expect(rows).toEqual([
+      { name: 'Camp Example', source: 'LinkedIn post: access' },
+      { name: 'Other Camp', source: 'website_form' },
+    ]);
+  });
+
+  it('emails the active owner who wrote and from where, never the message', async () => {
+    await pg.query(`insert into portal.admins (email, role) values ('owner@biz.example', 'owner'), ('helper@biz.example', 'assistant')`);
+    const mailer = ctx.deps.mailer as FakeMailer;
+    await send(lead());
+    await send(lead({ source: 'price_estimator', estimate: '3 modules' }));
+    expect(mailer.leadAlerts.map((a) => [a.to, a.created, a.source])).toEqual([
+      ['owner@biz.example', true, 'the website form'],
+      ['owner@biz.example', false, 'the price estimator'],
+    ]);
+    expect(JSON.stringify(mailer.leadAlerts)).not.toContain('onboarding training');
+  });
+
+  it('still accepts the message when the alert email fails', async () => {
+    await pg.query(`insert into portal.admins (email, role) values ('owner@biz.example', 'owner')`);
+    (ctx.deps.mailer as FakeMailer).failFor.add('owner@biz.example');
+    expect((await send(lead())).status).toBe(200);
+    expect(await count('organizations')).toBe(1);
+  });
+
+  it('alert email: names the person and links to their contact record', () => {
+    const m = leadAlertEmail(
+      { to: 'o@x', created: true, name: 'Jordan P.', organization: 'Camp Example', source: 'the website form', organizationId: 'org-1', idempotencyKey: 'k' },
+      { portalUrl: 'https://portal.example/', brandName: 'Brand', ownerName: 'O', ownerTitle: 'T', contactEmail: 'c@x' },
+    );
+    expect(m.subject).toBe('New lead from your website: Jordan P.');
+    expect(m.text).toContain('Jordan P. (Camp Example) sent a message through the website form.');
+    expect(m.html).toContain('https://portal.example/admin/contacts/org-1');
   });
 });
