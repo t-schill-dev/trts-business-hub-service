@@ -856,19 +856,27 @@ export const teamListResponse = z.object({
   /** When this person last opened the conversation (before this open), to mark where new ones start. */
   previousReadAt: z.string().nullable(),
 });
-/** POST /admin/team/messages. No organizationId = the team chat. */
+/** POST /admin/team/messages. organizationId = a comment on that contact; otherwise channelId (none = General). */
 export const postTeamMessageRequest = z.object({
   organizationId: z.string().optional(),
+  channelId: z.string().optional(),
   body: requiredText(4000),
 });
 export const teamSummaryResponse = z.object({
   teamUnread: z.number(),
   mentionsUnread: z.number(),
   totalUnread: z.number(),
+  /** Open channels, General first. */
+  channels: z.array(z.object({ id: z.string(), name: z.string(), isGeneral: z.boolean(), unread: z.number(), mentions: z.number() })),
   records: z.array(z.object({ organizationId: z.string(), organizationName: z.string(), unread: z.number() })),
   /** The other staff roles an @mention can name. */
   staff: z.array(z.enum(['owner', 'assistant'])),
 });
+/** POST /admin/team/channels (owner only). */
+export const createChannelRequest = z.object({ name: requiredText(40) });
+export const createChannelResponse = z.object({ id: z.string() });
+/** PATCH /admin/team/channels/:id (owner only). */
+export const renameChannelRequest = z.object({ name: requiredText(40) });
 export type TeamMessage = z.output<typeof teamMessage>;
 export type TeamSummaryResponse = z.output<typeof teamSummaryResponse>;
 
