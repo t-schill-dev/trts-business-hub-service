@@ -170,6 +170,53 @@ begin
 end;
 $$;
 
+-- The Funnel also shows the value of the clients each source and each way of first contact brought in.
+create or replace function portal.crm_funnel(p jsonb) returns jsonb
+language sql
+stable
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'sources', coalesce((
+      select jsonb_agg(row_to_json(s)::jsonb order by s.total desc, s.source)
+      from (
+        select coalesce(o.source, 'No source') as source,
+          count(*) filter (where portal.crm_stage_category(d.stage) = 'lead')::int as lead,
+          count(*) filter (where portal.crm_stage_category(d.stage) = 'opportunity')::int as opportunity,
+          count(*) filter (where portal.crm_stage_category(d.stage) = 'client')::int as client,
+          count(*) filter (where portal.crm_stage_category(d.stage) = 'closed')::int as closed,
+          count(*)::int as total,
+          coalesce(sum(d.value_estimate) filter (where d.stage = 'won'), 0)::float8 as "clientValue"
+        from portal.crm_deals d
+        join portal.organizations o on o.id = d.organization_id
+        group by coalesce(o.source, 'No source')
+      ) s
+    ), '[]'::jsonb),
+    'origins', coalesce((
+      select jsonb_agg(row_to_json(s)::jsonb order by s.origin)
+      from (
+        select coalesce(o.origin, 'unknown') as origin,
+          count(*) filter (where portal.crm_stage_category(d.stage) = 'lead')::int as lead,
+          count(*) filter (where portal.crm_stage_category(d.stage) = 'opportunity')::int as opportunity,
+          count(*) filter (where portal.crm_stage_category(d.stage) = 'client')::int as client,
+          count(*) filter (where portal.crm_stage_category(d.stage) = 'closed')::int as closed,
+          count(*)::int as total,
+          coalesce(sum(d.value_estimate) filter (where d.stage = 'won'), 0)::float8 as "clientValue"
+        from portal.crm_deals d
+        join portal.organizations o on o.id = d.organization_id
+        group by coalesce(o.origin, 'unknown')
+      ) s
+    ), '[]'::jsonb),
+    'links', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', l.id, 'slug', l.slug, 'label', l.label, 'createdAt', l.created_at,
+        'leads', (select count(*) from portal.organizations o where o.source = l.label)::int)
+        order by l.created_at desc)
+      from portal.crm_links l
+    ), '[]'::jsonb)
+  );
+$$;
+
 -- ======================================================================= grants
 do $$
 declare

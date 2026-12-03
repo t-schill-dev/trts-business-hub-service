@@ -769,6 +769,8 @@ const funnelCounts = {
   client: z.number(),
   closed: z.number(),
   total: z.number(),
+  /** Total proposal value of the Won deals (the clients this source or origin brought in). */
+  clientValue: z.number(),
 };
 export const funnelRow = z.object({ source: z.string(), ...funnelCounts });
 export const funnelOriginRow = z.object({ origin: z.enum(['inbound', 'outbound', 'unknown']), ...funnelCounts });

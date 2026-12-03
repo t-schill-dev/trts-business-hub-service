@@ -365,10 +365,13 @@ describe('Funnel and tracked links', () => {
     const a = await addLead({ source: 'Website form' });
     await addLead({ organizationName: 'Second', email: 'b@b.example', source: 'Website form' });
     await addLead({ organizationName: 'Third', email: 'c@c.example', source: null });
+    await post(`/deals/${a.body.dealId}/proposal`, { value: 3000 });
     await post(`/deals/${a.body.dealId}/stage`, { stage: 'won' });
     const f = await funnel();
     const web = f.sources.find((s: any) => s.source === 'Website form');
-    expect(web).toMatchObject({ lead: 1, opportunity: 0, client: 1, closed: 0, total: 2 });
+    expect(web).toMatchObject({ lead: 1, opportunity: 0, client: 1, closed: 0, total: 2, clientValue: 3000 });
+    expect(f.sources.find((s: any) => s.source === 'No source').clientValue).toBe(0);
+    expect(f.origins.reduce((n: number, o: any) => n + o.clientValue, 0)).toBe(3000);
     expect(f.sources.find((s: any) => s.source === 'No source')).toMatchObject({ lead: 1, total: 1 });
   });
 
