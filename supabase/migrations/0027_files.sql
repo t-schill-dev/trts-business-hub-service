@@ -1,4 +1,4 @@
--- Phase 4: files and audit. DRAFT, not applied until the owner approves (decision card).
+-- Phase 4: files and audit. Applied to Supabase 3 December 2026 after the owner approved.
 -- File records for client uploads, Saige's files and signed documents. The bytes live
 -- in a private R2 bucket under a random key; this table only knows the key.
 -- Every download is logged in an append-only table (R11, R12, CRM 4).
