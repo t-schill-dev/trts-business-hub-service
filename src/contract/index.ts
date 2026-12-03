@@ -844,6 +844,7 @@ export function fieldName(path: readonly PropertyKey[]): string {
 
 /** The emoji a person can react with (the database allows the same six). */
 export const REACTION_EMOJI = ['👍', '💙', '😂', '🎉', '👀', '✅'] as const;
+export type ReactionEmoji = (typeof REACTION_EMOJI)[number];
 export const teamReaction = z.object({
   emoji: z.enum(REACTION_EMOJI),
   count: z.number(),
