@@ -569,10 +569,12 @@ export const crmBoardCard = z.object({
   organizationName: z.string(),
   stage: z.enum(CRM_STAGES),
   contactName: z.string().nullable(),
+  contactEmail: z.string().nullable(),
   source: z.string().nullable(),
   followUpOn: z.string().nullable(),
   nextStep: z.string().nullable(),
   lifecycle: z.enum(LIFECYCLES),
+  proposalSentAt: z.string().nullable(),
 });
 export const crmBoardResponse = z.object({ cards: z.array(crmBoardCard) });
 
@@ -619,6 +621,7 @@ export const crmRecordResponse = z.object({
     valueEstimate: z.number().nullable(),
     wonAt: z.string().nullable(),
     lostReason: z.string().nullable(),
+    proposalSentAt: z.string().nullable(),
   })),
   timeline: z.array(z.object({
     id: z.number(),
@@ -655,6 +658,9 @@ export const crmRecordResponse = z.object({
 export const moveStageRequest = z
   .object({ stage: z.enum(CRM_STAGES), lostReason: optionalText(500) })
   .refine((b) => b.stage !== 'lost' || !!b.lostReason, { message: 'Lost needs a reason', path: ['lostReason'] });
+/** POST /admin/crm/deals/:id/proposal-sent: true = owner says it was sent, false = undo. */
+export const proposalSentRequest = z.object({ sent: z.boolean() });
+export const proposalSentResponse = z.object({ proposalSentAt: z.string().nullable() });
 /** POST /admin/crm/contacts/:id/notes */
 export const addCrmNoteRequest = z.object({ body: requiredText(4000) });
 /** POST /admin/crm/deals/:id/follow-up */
