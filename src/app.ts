@@ -19,6 +19,7 @@ import { teamRoutes } from './routes/team';
 import { documensoWebhookRoutes } from './routes/documenso';
 import { calcomWebhookRoutes } from './routes/calcom';
 import { leadRoutes, type VerifyCaptcha } from './routes/leads';
+import { calendarRoutes } from './routes/calendar';
 
 /** Everything the API needs from the outside world, so tests can replace it. */
 export interface Deps {
@@ -33,6 +34,8 @@ export interface Deps {
   site: SiteInfo;
   /** Checks a Turnstile token for the public lead route; tests replace it. */
   verifyCaptcha?: VerifyCaptcha;
+  /** Reads the staff calendars' iCal feeds; tests replace it. Defaults to fetch. */
+  feedFetch?: typeof fetch;
 }
 
 export type AppEnv = { Bindings: Bindings; Variables: Variables & { deps: Deps } };
@@ -73,6 +76,7 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
   protectedApi.route('/admin', adminConsoleRoutes);
   protectedApi.route('/admin/crm', crmRoutes);
   protectedApi.route('/admin/team', teamRoutes);
+  protectedApi.route('/admin/calendar', calendarRoutes);
   app.route('/api', protectedApi);
 
   app.notFound((c) => c.json({ error: 'not_found' }, 404));
