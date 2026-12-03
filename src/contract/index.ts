@@ -589,6 +589,8 @@ export const crmBoardCard = z.object({
   nextStep: z.string().nullable(),
   lifecycle: z.enum(LIFECYCLES),
   proposalSentAt: z.string().nullable(),
+  valueEstimate: z.number().nullable(),
+  lostReason: z.string().nullable(),
   portalStage: portalStage.nullable(),
 });
 export const crmBoardResponse = z.object({ cards: z.array(crmBoardCard) });
@@ -638,6 +640,7 @@ export const crmRecordResponse = z.object({
     wonAt: z.string().nullable(),
     lostReason: z.string().nullable(),
     proposalSentAt: z.string().nullable(),
+    proposalUrl: z.string().nullable(),
   })),
   timeline: z.array(z.object({
     id: z.number(),
@@ -677,6 +680,27 @@ export const moveStageRequest = z
 /** POST /admin/crm/deals/:id/proposal-sent: true = owner says it was sent, false = undo. */
 export const proposalSentRequest = z.object({ sent: z.boolean() });
 export const proposalSentResponse = z.object({ proposalSentAt: z.string().nullable() });
+/**
+ * POST /admin/crm/deals/:id/proposal: the proposal's value (dollars, null clears it) and an
+ * optional https link to the file (Drive). The value stays on the deal when it is Won.
+ */
+export const setProposalRequest = z.object({
+  value: z.number().min(0).max(10_000_000).nullable(),
+  url: z.string().trim().max(500).refine((u) => u === '' || /^https:\/\//.test(u), { message: 'Use a link that starts with https://' }).nullish()
+    .transform((u) => u || null),
+});
+export const setProposalResponse = z.object({ value: z.number().nullable(), url: z.string().nullable() });
+
+/** GET /admin/crm/revenue: Won and Lost deal values by month, plus what is still open. */
+export const crmRevenueResponse = z.object({
+  months: z.array(z.object({
+    month: z.string(), wonCount: z.number(), wonValue: z.number(), lostCount: z.number(), lostValue: z.number(),
+  })),
+  openValue: z.number(),
+  openWithoutValue: z.number(),
+  wonWithoutValue: z.number(),
+});
+
 /** POST /admin/crm/contacts/:id/notes */
 export const addCrmNoteRequest = z.object({ body: requiredText(4000) });
 /** POST /admin/crm/deals/:id/follow-up */

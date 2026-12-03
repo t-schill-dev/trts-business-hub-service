@@ -82,6 +82,41 @@ describe('CRM leads and pipeline', () => {
     expect(record.deals[0].proposalSentAt).toBeNull();
   });
 
+  it('the owner saves a proposal value and link; they stay on the deal through Won; revenue adds up by month', async () => {
+    const { body } = await addLead();
+    const set = (b: unknown, who = OWNER) => ctx.call(`/api/admin/crm/deals/${body.dealId}/proposal`, {
+      method: 'POST', headers: { ...asStaff(who), ...json }, body: JSON.stringify(b),
+    });
+    const stage = (st: string, extra = {}) => ctx.call(`/api/admin/crm/deals/${body.dealId}/stage`, {
+      method: 'POST', headers: { ...asStaff(OWNER), ...json }, body: JSON.stringify({ stage: st, ...extra }),
+    });
+    const get = async (path: string) => (await (await ctx.call(`/api/admin/crm${path}`, { headers: asStaff(OWNER) })).json()) as any;
+    expect((await set({ value: 4200 }, ASSISTANT)).status).toBe(403);
+    expect((await set({ value: -1 })).status).toBe(400);
+    expect((await set({ value: 100, url: 'http://not-secure.example' })).status).toBe(400);
+    expect((await set({ value: 4200.5, url: 'https://drive.google.com/file/d/abc' })).status).toBe(200);
+    let rec = await get(`/contacts/${body.organizationId}`);
+    expect(rec.deals[0]).toMatchObject({ valueEstimate: 4200.5, proposalUrl: 'https://drive.google.com/file/d/abc' });
+    expect(rec.timeline.some((t: any) => t.title === 'Proposal value: $4,200.50')).toBe(true);
+    await stage('proposal_sent');
+    let rev = await get('/revenue');
+    expect(rev).toMatchObject({ openValue: 4200.5, openWithoutValue: 0, wonWithoutValue: 0, months: [] });
+    await stage('won');
+    expect((await get('/board')).cards[0]).toMatchObject({ stage: 'won', valueEstimate: 4200.5 });
+    rev = await get('/revenue');
+    expect(rev.openValue).toBe(0);
+    expect(rev.months).toHaveLength(1);
+    expect(rev.months[0]).toMatchObject({ wonCount: 1, wonValue: 4200.5, lostCount: 0 });
+    rec = await get(`/contacts/${body.organizationId}`);
+    expect(rec.deals[0].valueEstimate).toBe(4200.5); // the client keeps the contract value
+    // a Lost deal stays on the board for 30 days, with its reason, then drops off
+    await stage('lost', { lostReason: 'Budget or timing' });
+    expect((await get('/board')).cards[0]).toMatchObject({ stage: 'lost', lostReason: 'Budget or timing' });
+    expect((await set({ value: 1 })).status).toBe(400);
+    await pg.query(`update portal.crm_deals set lost_at = now() - interval '31 days'`);
+    expect((await get('/board')).cards).toHaveLength(0);
+  });
+
   it('a lead is not a client: it is missing from the client list and cannot sign in', async () => {
     await addLead();
     const clients = (await (await ctx.call('/api/admin/clients', { headers: asStaff(OWNER) })).json()) as any;

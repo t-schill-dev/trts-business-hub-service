@@ -92,6 +92,21 @@ crmRoutes.post(
 );
 
 crmRoutes.post(
+  '/deals/:id/proposal',
+  requireOwner,
+  handle(async (c) => {
+    const b = await body(c, api.setProposalRequest);
+    const r = await c.get('deps').db.rpc('crm_set_proposal', { adminId: adminId(c), dealId: pathId(c), value: b.value, url: b.url });
+    return send(c, api.setProposalResponse, r);
+  }),
+);
+
+crmRoutes.get(
+  '/revenue',
+  handle(async (c) => send(c, api.crmRevenueResponse, await c.get('deps').db.rpc('crm_revenue', { now: nowIso(c) }))),
+);
+
+crmRoutes.post(
   '/deals/:id/follow-up',
   requireOwner,
   handle(async (c) => {
