@@ -61,6 +61,16 @@ crmRoutes.post(
 );
 
 crmRoutes.post(
+  '/deals/:id/proposal-sent',
+  requireOwner,
+  handle(async (c) => {
+    const b = await body(c, api.proposalSentRequest);
+    const r = await c.get('deps').db.rpc<{ proposalSentAt: string | null }>('crm_mark_proposal_sent', { adminId: adminId(c), dealId: pathId(c), sent: b.sent, now: nowIso(c) });
+    return send(c, api.proposalSentResponse, r);
+  }),
+);
+
+crmRoutes.post(
   '/deals/:id/follow-up',
   requireOwner,
   handle(async (c) => {

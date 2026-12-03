@@ -61,6 +61,27 @@ describe('CRM leads and pipeline', () => {
     expect(record.timeline.map((t: any) => t.kind)).toEqual(['lead_created']);
   });
 
+  it('the owner marks a proposal sent: date on the board and record, logged on the timeline, and can be undone', async () => {
+    const { body } = await addLead();
+    const mark = (sent: boolean) => ctx.call(`/api/admin/crm/deals/${body.dealId}/proposal-sent`, {
+      method: 'POST', headers: { ...asStaff(OWNER), ...json }, body: JSON.stringify({ sent }),
+    });
+    let board = (await (await ctx.call('/api/admin/crm/board', { headers: asStaff(OWNER) })).json()) as any;
+    expect(board.cards[0]).toMatchObject({ contactEmail: 'jordan@camp.example', proposalSentAt: null });
+    // only possible once the deal is at Qualified or Proposal
+    expect((await mark(true)).status).toBe(400);
+    await ctx.call(`/api/admin/crm/deals/${body.dealId}/stage`, { method: 'POST', headers: { ...asStaff(OWNER), ...json }, body: JSON.stringify({ stage: 'proposal_sent' }) });
+    expect((await mark(true)).status).toBe(200);
+    board = (await (await ctx.call('/api/admin/crm/board', { headers: asStaff(OWNER) })).json()) as any;
+    expect(board.cards[0].proposalSentAt).toBeTruthy();
+    let record = (await (await ctx.call(`/api/admin/crm/contacts/${body.organizationId}`, { headers: asStaff(OWNER) })).json()) as any;
+    expect(record.deals[0].proposalSentAt).toBeTruthy();
+    expect(record.timeline.some((t: any) => t.title === 'Proposal sent (marked by owner)')).toBe(true);
+    expect((await mark(false)).status).toBe(200);
+    record = (await (await ctx.call(`/api/admin/crm/contacts/${body.organizationId}`, { headers: asStaff(OWNER) })).json()) as any;
+    expect(record.deals[0].proposalSentAt).toBeNull();
+  });
+
   it('a lead is not a client: it is missing from the client list and cannot sign in', async () => {
     await addLead();
     const clients = (await (await ctx.call('/api/admin/clients', { headers: asStaff(OWNER) })).json()) as any;
