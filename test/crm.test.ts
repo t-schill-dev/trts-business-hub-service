@@ -39,7 +39,7 @@ const lead = (extra: Record<string, unknown> = {}) => ({
 
 async function addLead(extra: Record<string, unknown> = {}) {
   const res = await ctx.call('/api/admin/crm/leads', {
-    method: 'POST', headers: { ...asStaff(OWNER), ...json }, body: JSON.stringify(lead(extra)),
+    method: 'POST', headers: { ...asStaff(OWNER), ...json }, body: JSON.stringify({ force: true, ...lead(extra) }),
   });
   return { res, body: (await res.json()) as any };
 }
@@ -648,5 +648,28 @@ describe('Portal events on the timeline', () => {
       `select portal.crm_portal_event('step_skipped') and portal.crm_portal_event('item_received')
           and not portal.crm_portal_event('crm_note_added') as ok`);
     expect(r.rows[0]!.ok).toBe(true);
+  });
+});
+
+describe('Contacts: duplicate warning through the API', () => {
+  const post = (path: string, b: unknown, who = OWNER) =>
+    ctx.call(`/api/admin/crm${path}`, { method: 'POST', headers: { ...asStaff(who), ...json }, body: JSON.stringify(b) });
+
+  it('warns on a duplicate (200, nothing written) and Create anyway adds it (201)', async () => {
+    await addLead();
+    const warn = await post('/leads', lead());
+    expect(warn.status).toBe(200);
+    const w = (await warn.json()) as any;
+    expect(w.created).toBe(false);
+    expect(w.duplicates[0].reasons).toContain('same_email');
+    const again = await post('/leads', { ...lead(), force: true });
+    expect(again.status).toBe(201);
+  });
+
+  it('a pipeline stage move shows on the contact record', async () => {
+    const { body } = await addLead();
+    await post(`/deals/${body.dealId}/stage`, { stage: 'in_conversation' });
+    const rec = (await (await ctx.call(`/api/admin/crm/contacts/${body.organizationId}`, { headers: asStaff(OWNER) })).json()) as any;
+    expect(rec.deals[0].stage).toBe('in_conversation');
   });
 });

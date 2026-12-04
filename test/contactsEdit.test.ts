@@ -31,7 +31,7 @@ const post = (path: string, who: string, body: unknown) =>
   ctx.call(`/api/admin/crm${path}`, { method: 'POST', headers: { ...asStaff(who), ...json }, body: JSON.stringify(body) });
 
 async function addLead(organizationName: string, email: string, contactName = 'Sam') {
-  const r = await post('/leads', OWNER, { organizationName, contactName, email, origin: 'inbound', tags: [] });
+  const r = await post('/leads', OWNER, { organizationName, contactName, email, origin: 'inbound', tags: [], force: true }); // force: these tests make look-alike records on purpose
   expect(r.status).toBe(201);
   return ((await r.json()) as any).organizationId as string;
 }
