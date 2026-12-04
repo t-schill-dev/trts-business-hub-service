@@ -141,6 +141,23 @@ describe('step actions', () => {
     expect(await json(res)).toMatchObject({ kind: 'invoice', stepId, linkUrl: null, status: 'open' });
   });
 
+  it('an invoice file is attached to the action and shows by name until the file is removed', async () => {
+    const { organizationId, stepId } = await addClient('Harbor Health', harbor);
+    await pg.query(`update portal.steps set link = null, link_slot = 'deposit_invoice', signing_provider = null where id = $1`, [stepId]);
+    const doc = await pg.query<{ id: string }>(
+      `insert into portal.documents (organization_id, folder, purpose, display_name, r2_key, size_bytes, content_type, read_only, uploaded_by_admin, status)
+       values ($1, 'from_owner', 'invoice', 'Invoice 1042.pdf', 'k1', 10, 'application/pdf', false, $2, 'ready') returning id`,
+      [organizationId, ADMIN_ID],
+    );
+    const documentId = doc.rows[0]!.id;
+    const res = await ctx.post(`/api/admin/steps/${stepId}/action`, { documentId }, admin);
+    expect(res.status).toBe(201);
+    expect(await json(res)).toMatchObject({ kind: 'invoice', documentId, fileName: 'Invoice 1042.pdf' });
+    await pg.query(`update portal.documents set status = 'removed' where id = $1`, [documentId]);
+    const list = await json(await ctx.call(`/api/admin/clients/${organizationId}/actions`, { headers: admin }));
+    expect(list.actions[0]).toMatchObject({ documentId, fileName: null });
+  });
+
   it('a client cannot send a step action', async () => {
     const { stepId } = await addClient('Harbor Health', harbor);
     expect((await ctx.post(`/api/admin/steps/${stepId}/action`, {}, as('dana@harbor.example'))).status).toBeGreaterThanOrEqual(401);

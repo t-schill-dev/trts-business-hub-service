@@ -61,7 +61,8 @@ admin.post(
   '/steps/:id/action',
   requireOwner,
   handle(async (c) => {
-    const created = await c.get('deps').db.rpc('admin_send_step_action', { adminId: adminId(c), stepId: pathId(c), now: nowIso(c) });
+    const b = await body(c, api.sendStepActionRequest);
+    const created = await c.get('deps').db.rpc('admin_send_step_action', { adminId: adminId(c), stepId: pathId(c), documentId: b.documentId ?? null, now: nowIso(c) });
     return send(c, api.actionRecord, created, 201);
   }),
 );
