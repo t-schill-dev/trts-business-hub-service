@@ -81,3 +81,49 @@ describe('admin authenticator step', () => {
     expect(second.status).toBe(200);
   });
 });
+
+describe('Security tab: add, switch and remove authenticators', () => {
+  const aal2 = () => cookie(owner, 'aal2');
+
+  it('needs the full gate for every change', async () => {
+    const { call, post, send } = withAdmin();
+    expect((await call('/api/admin/security/authenticators', { headers: cookie(owner) })).status).toBe(403);
+    expect((await post('/api/admin/security/authenticators', { name: 'x' }, cookie(owner))).status).toBe(403);
+    expect((await post('/api/admin/security/authenticators/confirm', { factorId: 'f', code: '123456' }, cookie(owner))).status).toBe(403);
+    expect((await send('DELETE', '/api/admin/security/authenticators/f', {}, cookie(owner))).status).toBe(403);
+  });
+
+  it('lists, adds with a name and confirms with a correct code', async () => {
+    const { call, post, auth } = withAdmin();
+    auth.verifiedFactors.set(`user-${owner}`, 'factor-old');
+    const add = await post('/api/admin/security/authenticators', { name: 'Passwords app' }, aal2());
+    expect(add.status).toBe(200);
+    expect(await add.json()).toMatchObject({ secret: 'SECRET' });
+    expect(auth.enrolledNames).toEqual(['Passwords app']);
+    expect((await post('/api/admin/security/authenticators/confirm', { factorId: 'factor-new', code: '000000' }, aal2())).status).toBe(401);
+    expect((await post('/api/admin/security/authenticators/confirm', { factorId: 'factor-new', code: '123456' }, aal2())).status).toBe(200);
+    const list = (await (await call('/api/admin/security/authenticators', { headers: aal2() })).json()) as { authenticators: { id: string }[] };
+    expect(list.authenticators.map((a) => a.id)).toEqual(['factor-old', 'factor-new']);
+  });
+
+  it('refuses a name already in use and an empty name', async () => {
+    const { post } = withAdmin();
+    expect((await post('/api/admin/security/authenticators', { name: 'taken' }, aal2())).status).toBe(409);
+    expect((await post('/api/admin/security/authenticators', { name: '  ' }, aal2())).status).toBe(400);
+  });
+
+  it('removes one authenticator but never the last', async () => {
+    const { send, auth } = withAdmin();
+    const user = `user-${owner}`;
+    auth.verifiedFactors.set(user, 'factor-old');
+    auth.extraFactors.set(user, [{ id: 'factor-new', name: 'Passwords app' }]);
+    const del = (id: string) => send('DELETE', `/api/admin/security/authenticators/${id}`, {}, aal2());
+    expect((await del('nope')).status).toBe(404);
+    expect((await del('factor-old')).status).toBe(200);
+    expect(auth.removed).toEqual(['factor-old']);
+    const last = await del('factor-new');
+    expect(last.status).toBe(409);
+    expect(await last.json()).toEqual({ error: 'last_authenticator' });
+    expect(auth.removed).toEqual(['factor-old']);
+  });
+});

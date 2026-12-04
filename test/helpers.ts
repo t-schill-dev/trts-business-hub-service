@@ -1,5 +1,5 @@
 import { createApp, type Deps } from '../src/app';
-import type { AuthClient, AuthTokens, TotpEnrollment } from '../src/lib/supabaseAuth';
+import { NameTakenError, type AuthClient, type AuthenticatorInfo, type AuthTokens, type TotpEnrollment } from '../src/lib/supabaseAuth';
 import type {
   AdminRecord,
   Directory,
@@ -111,14 +111,45 @@ export class FakeAuth implements AuthClient {
   async getVerifiedTotpFactor(accessToken: string) {
     return this.verifiedFactors.get(this.userOf(accessToken)) ?? null;
   }
-  async enrollTotp(accessToken: string): Promise<TotpEnrollment> {
+  /** extra confirmed authenticators per user (the first one is verifiedFactors) */
+  extraFactors = new Map<string, { id: string; name: string }[]>();
+  enrolledNames: (string | undefined)[] = [];
+  async listAuthenticators(accessToken: string): Promise<AuthenticatorInfo[]> {
+    const user = this.userOf(accessToken);
+    const first = this.verifiedFactors.get(user);
+    const all = [...(first ? [{ id: first, name: 'Phone app' }] : []), ...(this.extraFactors.get(user) ?? [])];
+    return all.map((f, i) => ({ id: f.id, name: f.name, confirmed: true, createdAt: `2026-12-0${i + 1}`, lastUsedAt: null }));
+  }
+  removed: string[] = [];
+  async removeAuthenticator(accessToken: string, factorId: string) {
+    const user = this.userOf(accessToken);
+    this.removed.push(factorId);
+    if (this.verifiedFactors.get(user) === factorId) {
+      const next = (this.extraFactors.get(user) ?? []).shift();
+      if (next) this.verifiedFactors.set(user, next.id);
+      else this.verifiedFactors.delete(user);
+    } else {
+      this.extraFactors.set(user, (this.extraFactors.get(user) ?? []).filter((f) => f.id !== factorId));
+    }
+    return true;
+  }
+  async verifyAnyTotp(accessToken: string, code: string) {
+    const user = this.userOf(accessToken);
+    const id = this.verifiedFactors.get(user);
+    return id ? this.verifyTotp(accessToken, id, code) : null;
+  }
+  async enrollTotp(accessToken: string, name?: string): Promise<TotpEnrollment> {
+    if (name === 'taken') throw new NameTakenError();
+    this.enrolledNames.push(name);
     this.enrolled.push(this.userOf(accessToken));
     return { factorId: 'factor-1', qrCode: 'data:image/svg+xml;utf8,qr', secret: 'SECRET' };
   }
   async verifyTotp(accessToken: string, factorId: string, code: string): Promise<AuthTokens | null> {
     if (code !== this.totpCode) return null;
     const user = this.userOf(accessToken);
-    this.verifiedFactors.set(user, factorId);
+    if (this.verifiedFactors.has(user) && this.verifiedFactors.get(user) !== factorId) {
+      this.extraFactors.set(user, [...(this.extraFactors.get(user) ?? []), { id: factorId, name: 'Added' }]);
+    } else this.verifiedFactors.set(user, factorId);
     return {
       accessToken: `tok:${user}:aal2`,
       refreshToken: `refresh-${user}`,
