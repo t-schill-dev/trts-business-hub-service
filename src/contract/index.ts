@@ -631,6 +631,8 @@ export const crmContactPersonRequest = z.object({
   email: email.nullish().transform((s) => s ?? ''),
   title: optionalText(200),
   phone: optionalText(60),
+  /** The record's main contact (at most one; ticking it clears the others). Left out on an edit: unchanged; on an add: not main. */
+  isMain: z.boolean().optional(),
 });
 
 /** POST /admin/crm/contacts/:id/organization: edit the record's name, source and origin. Owner only. */

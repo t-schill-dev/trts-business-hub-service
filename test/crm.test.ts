@@ -435,6 +435,36 @@ describe('CRM and portal as one record', () => {
   const record = async (orgId: string, who = OWNER) =>
     (await (await ctx.call(`/api/admin/crm/contacts/${orgId}`, { headers: asStaff(who) })).json()) as any;
 
+  it('the main contact is chosen with a tick, never assumed', async () => {
+    const { body } = await addLead(); // the person who reached out starts as main
+    const org = body.organizationId as string;
+    const people = (path = '') => (payload: unknown) =>
+      ctx.call(`/api/admin/crm/contacts/${org}/people${path}`, { method: 'POST', headers: { ...asStaff(OWNER), ...json }, body: JSON.stringify(payload) });
+    const mains = async () => (await record(org)).contacts.filter((c: any) => c.isMain).map((c: any) => c.name);
+    const listName = async () =>
+      ((await (await ctx.call('/api/admin/crm/contacts', { headers: asStaff(OWNER) })).json()) as any).contacts.find((x: any) => x.id === org).contactName;
+
+    expect((await people()({ name: 'Sam Added' })).status).toBe(200);
+    expect(await mains()).toEqual(['Jordan P.']); // adding someone does not change it
+
+    expect((await people()({ name: 'Riley Main', isMain: true })).status).toBe(200);
+    expect(await mains()).toEqual(['Riley Main']); // one main: the tick moves it
+
+    const riley = (await record(org)).contacts.find((c: any) => c.name === 'Riley Main');
+    const sam = (await record(org)).contacts.find((c: any) => c.name === 'Sam Added');
+    await people(`/${sam.id}`)({ name: 'Sam Added', title: 'Director' }); // isMain left out: unchanged
+    expect(await mains()).toEqual(['Riley Main']);
+    await people(`/${sam.id}`)({ name: 'Sam Added', isMain: true });
+    expect(await mains()).toEqual(['Sam Added']);
+    await people(`/${sam.id}`)({ name: 'Sam Added', isMain: false });
+    expect(await mains()).toEqual([]);
+    expect(await listName()).toBeNull(); // the list does not guess one
+
+    await people(`/${riley.id}`)({ name: 'Riley Main', isMain: true });
+    await people(`/${riley.id}/remove`)({});
+    expect(await mains()).toEqual([]); // removing the main contact promotes no one
+  });
+
   it('a lead has no portal side; a client shows project progress, people and portal activity', async () => {
     const { body } = await addLead();
     const asLead = await record(body.organizationId);
