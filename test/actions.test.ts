@@ -114,3 +114,25 @@ describe('actions', () => {
     expect((await ctx.post(`/api/admin/actions/${docs.id}/status`, { status: 'done' }, as('dana@harbor.example'))).status).toBeGreaterThanOrEqual(401);
   });
 });
+
+describe('step actions', () => {
+  it('a step is sent to the client as one action, closes when the step is done, and a client cannot close an agreement action', async () => {
+    const { organizationId, stepId } = await addClient('Harbor Health', harbor);
+    const first = await ctx.post(`/api/admin/steps/${stepId}/action`, {}, admin);
+    expect(first.status).toBe(201);
+    const a = await json(first);
+    expect(a).toMatchObject({ kind: 'other', stepId, status: 'open', linkUrl: 'https://app.pandadoc.com/s/abc' });
+    // sending again returns the same open action
+    expect((await json(await ctx.post(`/api/admin/steps/${stepId}/action`, {}, admin))).id).toBe(a.id);
+    expect((await json(await ctx.call(`/api/admin/clients/${organizationId}/actions`, { headers: admin }))).actions).toHaveLength(1);
+    expect((await ctx.post(`/api/me/actions/${a.id}/done`, {}, as('dana@harbor.example'))).status).toBe(404);
+    await ctx.send('PATCH', `/api/admin/steps/${stepId}`, { status: 'done' }, admin);
+    const mine = await json(await ctx.call('/api/me/actions', { headers: as('dana@harbor.example') }));
+    expect(mine.actions[0]).toMatchObject({ status: 'done', stepId });
+  });
+
+  it('a client cannot send a step action', async () => {
+    const { stepId } = await addClient('Harbor Health', harbor);
+    expect((await ctx.post(`/api/admin/steps/${stepId}/action`, {}, as('dana@harbor.example'))).status).toBeGreaterThanOrEqual(401);
+  });
+});
