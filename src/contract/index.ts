@@ -1086,6 +1086,8 @@ export const fileRecord = z.object({
   uploadedBy: z.string().nullable().optional(),
   /** True when the person asking uploaded this file (for the owner's list: the owner did). */
   mine: z.boolean().nullable().optional(),
+  /** What the file is for: the proposal or the signed agreement. Other files have none. */
+  purpose: z.enum(['proposal', 'signed_agreement']).nullable().optional(),
   /** Files in a closed project are deleted 6 months after it closed; this is that date. */
   expiresAt: z.string().nullable().optional(),
   /** Set once the stored file has been deleted; the record stays, the download does not. */
