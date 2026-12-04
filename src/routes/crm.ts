@@ -182,6 +182,18 @@ crmRoutes.post(
     return send(c, api.okResponse, { ok: true });
   }),
 );
+// Edit a portal person from the Client portal tab: name, and their sales contact details.
+crmRoutes.post(
+  '/contacts/:id/portal-people/:personId',
+  requireOwner,
+  handle(async (c) => {
+    const b = await body(c, api.crmPortalPersonRequest);
+    await c.get('deps').db.rpc('crm_edit_portal_person', {
+      adminId: adminId(c), organizationId: pathId(c), personId: api.id.parse(c.req.param('personId')), ...b,
+    });
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
 crmRoutes.post(
   '/contacts/:id/people/:personId/remove',
   requireOwner,

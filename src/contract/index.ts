@@ -628,10 +628,20 @@ export const crmBoardResponse = z.object({ cards: z.array(crmBoardCard) });
 /** A person on a CRM record (add or change). Notes only until invited to the portal. */
 export const crmContactPersonRequest = z.object({
   name: requiredText(120),
-  email: email.nullish().transform((s) => s ?? ''),
+  /** Required: it ties the sales contact to the portal person with the same email. */
+  email,
   title: optionalText(200),
   phone: optionalText(60),
   /** The record's main contact (at most one; ticking it clears the others). Left out on an edit: unchanged; on an add: not main. */
+  isMain: z.boolean().optional(),
+});
+
+/** POST /admin/crm/contacts/:id/portal-people/:personId: edit a portal person from the Client portal tab.
+ * Their portal name, and the matching sales contact (made if missing). The sign-in email is not changed here. Owner only. */
+export const crmPortalPersonRequest = z.object({
+  name: requiredText(120),
+  title: optionalText(200),
+  phone: optionalText(60),
   isMain: z.boolean().optional(),
 });
 
