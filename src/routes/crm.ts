@@ -67,7 +67,7 @@ crmRoutes.post(
   handle(async (c) => {
     const b = await body(c, api.createLeadRequest);
     const result = await c.get('deps').db.rpc('crm_create_lead', { adminId: adminId(c), ...b });
-    return send(c, api.createLeadResponse, result, 201);
+    return send(c, api.createLeadResponse, result, (result as { created?: boolean }).created === false ? 200 : 201);
   }),
 );
 
@@ -122,6 +122,24 @@ crmRoutes.post(
   handle(async (c) => {
     const b = await body(c, api.addCrmNoteRequest);
     await c.get('deps').db.rpc('crm_add_note', { adminId: adminId(c), organizationId: pathId(c), body: b.body });
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
+
+crmRoutes.post(
+  '/contacts/:id',
+  requireOwner,
+  handle(async (c) => {
+    const b = await body(c, api.updateOrganizationRequest);
+    await c.get('deps').db.rpc('crm_update_organization', { adminId: adminId(c), organizationId: pathId(c), ...b, now: nowIso(c) });
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
+crmRoutes.post(
+  '/contacts/:id/dismiss-duplicate',
+  requireOwner,
+  handle(async (c) => {
+    await c.get('deps').db.rpc('crm_clear_possible_duplicate', { adminId: adminId(c), organizationId: pathId(c) });
     return send(c, api.okResponse, { ok: true });
   }),
 );
