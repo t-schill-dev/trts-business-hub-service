@@ -137,9 +137,10 @@ crmRoutes.post(
   }),
 );
 
-// Possible duplicates for a name and emails being typed in. Read only, so staff can see it too.
+// Possible duplicates for a name and emails being typed in. Owner only, like the other writes under /crm.
 crmRoutes.post(
   '/duplicates',
+  requireOwner,
   handle(async (c) => {
     const b = await body(c, api.duplicatesRequest);
     const matches = await c.get('deps').db.rpc<unknown[]>('crm_find_duplicates', b);

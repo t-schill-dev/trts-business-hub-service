@@ -49,12 +49,12 @@ describe('contacts: edit, duplicates, merge', () => {
 
   it('warns about a possible duplicate by company name and work email domain, not by free mail', async () => {
     await addLead('Pine Camp', 'sam@pine.example');
-    const r = await post('/duplicates', ASSISTANT, { name: 'pine camp inc', emails: ['new@pine.example'] });
+    const r = await post('/duplicates', OWNER, { name: 'pine camp inc', emails: ['new@pine.example'] });
     expect(r.status).toBe(200);
     const m = ((await r.json()) as any).matches;
     expect(m).toHaveLength(1);
     expect(m[0].reasons).toEqual(expect.arrayContaining(['same_name', 'same_domain']));
-    const none = (await (await post('/duplicates', ASSISTANT, { name: 'Other Co', emails: ['x@gmail.com'] })).json()) as any;
+    const none = (await (await post('/duplicates', OWNER, { name: 'Other Co', emails: ['x@gmail.com'] })).json()) as any;
     expect(none.matches).toEqual([]);
   });
 

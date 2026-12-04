@@ -21,7 +21,6 @@ const STATUS: Record<string, 400 | 403 | 404 | 409> = {
   same_organization: 409,
   has_portal_access: 409,
   name_mismatch: 409,
-  approver_required: 409,
   not_yours: 403,
   not_owner: 403,
   forbidden: 403,
