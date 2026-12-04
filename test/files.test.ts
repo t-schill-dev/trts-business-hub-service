@@ -146,7 +146,13 @@ describe('files', () => {
   it('answers 503 when storage is not set up', async () => {
     await addClient('Harbor Health', harbor);
     (ctx.deps as any).storage = null;
-    expect((await up('dana@harbor.example', { name: 'A.pdf', size: 10 })).status).toBe(503);
+    const res = await up('dana@harbor.example', { name: 'A.pdf', size: 10 });
+    expect(res.status).toBe(503);
+    const body = await json(res);
+    expect(body.error).toBe('storage_unavailable');
+    // Outside production the answer names the settings that are not set (names only).
+    expect(Array.isArray(body.missing)).toBe(true);
+    expect(JSON.stringify(body)).not.toMatch(/acct|bucket/);
   });
 });
 

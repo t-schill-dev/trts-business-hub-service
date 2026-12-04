@@ -18,7 +18,12 @@ const HEAD_BYTES = 512;
 function storageOf(c: Ctx): Storage | null {
   return c.get('deps').storage;
 }
-const unavailable = (c: Ctx) => c.json({ error: 'storage_unavailable' }, 503);
+/** Not production: the answer also names (never shows values of) the storage settings that are not set. */
+const unavailable = (c: Ctx) => {
+  const names = ['R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_ACCOUNT_ID', 'R2_FILES_BUCKET'] as const;
+  const missing = c.env.ENVIRONMENT === 'prod' ? undefined : names.filter((k) => !c.env[k]);
+  return c.json({ error: 'storage_unavailable', ...(missing ? { missing } : {}) }, 503);
+};
 
 /** Make the record and the upload link. `begin` is the database call that fits the caller. */
 async function start(c: Ctx, begin: (extra: Record<string, unknown>) => Promise<{ documentId: string }>) {
