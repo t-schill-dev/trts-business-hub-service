@@ -31,6 +31,7 @@ client.post(
 const admin = new Hono<AppEnv>();
 admin.use('/clients/:id/actions', requireAdmin, requireAal2);
 admin.use('/actions/*', requireAdmin, requireAal2);
+admin.use('/steps/:id/action', requireAdmin, requireAal2);
 admin.get(
   '/clients/:id/actions',
   handle(async (c) => {
@@ -53,6 +54,14 @@ admin.post(
       dueOn: b.dueOn ?? null,
       now: nowIso(c),
     });
+    return send(c, api.actionRecord, created, 201);
+  }),
+);
+admin.post(
+  '/steps/:id/action',
+  requireOwner,
+  handle(async (c) => {
+    const created = await c.get('deps').db.rpc('admin_send_step_action', { adminId: adminId(c), stepId: pathId(c), now: nowIso(c) });
     return send(c, api.actionRecord, created, 201);
   }),
 );

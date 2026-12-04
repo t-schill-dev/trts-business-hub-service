@@ -1087,6 +1087,8 @@ export const actionRecord = z.object({
   status: z.enum(['open', 'done', 'cancelled']),
   createdAt: z.string(),
   closedAt: z.string().nullable(),
+  /** The onboarding step it was sent from, if any. A step action closes when its step does. */
+  stepId: z.string().nullable().optional(),
   /** Who closed it: the client (documents, other) or the owner. */
   closedBy: z.enum(['client', 'owner']).nullable(),
 });
@@ -1099,6 +1101,8 @@ export const createActionRequest = z.object({
   linkUrl: z.string().trim().url().max(500).startsWith('https://').optional(),
   dueOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
+/** POST /admin/steps/:id/action (owner only): send this onboarding step to the client as an action. */
+
 /** POST /admin/actions/:id/status (owner only): mark Done, cancel, or reopen. */
 export const setActionStatusRequest = z.object({ status: z.enum(['open', 'done', 'cancelled']) });
 
