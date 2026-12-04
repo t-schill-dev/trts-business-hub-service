@@ -1,8 +1,9 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../app';
 import { requireAal2, requireAdmin } from '../middleware';
-import { setSessionCookies } from '../lib/cookies';
-import { addAuthenticatorRequest, authenticatorEnrollResponse, authenticatorListResponse, confirmAuthenticatorRequest, authenticatorStatusResponse, verifyAuthenticatorRequest } from '../contract';
+import { clearSessionCookies, setSessionCookies } from '../lib/cookies';
+import { hashCode, makeCode, normalizeCode, RECOVERY_CODE_COUNT } from '../lib/recoveryCodes';
+import { recoveryCodesResponse, recoveryStatusResponse, useRecoveryCodeRequest, addAuthenticatorRequest, authenticatorEnrollResponse, authenticatorListResponse, confirmAuthenticatorRequest, authenticatorStatusResponse, verifyAuthenticatorRequest } from '../contract';
 import { checked } from '../lib/validate';
 import { NameTakenError } from '../lib/supabaseAuth';
 
@@ -94,6 +95,57 @@ adminRoutes.delete('/security/authenticators/:id', requireAal2, async (c) => {
   if (!list.some((a) => a.id === id)) return c.json({ error: 'not_found' }, 404);
   if (list.length < 2) return c.json({ error: 'last_authenticator' }, 409);
   if (!(await auth.removeAuthenticator(token, id))) return c.json({ error: 'remove_failed' }, 502);
+  return c.json({ ok: true });
+});
+
+/** How many recovery codes are left (never the codes themselves). */
+adminRoutes.get('/security/recovery-codes', requireAal2, async (c) => {
+  const st = await c.get('deps').db.rpc<{ remaining: number; createdAt: string | null }>('recovery_codes_status', {
+    adminId: c.get('admin')!.id,
+  });
+  return c.json(checked(recoveryStatusResponse, st));
+});
+
+/** Make a new set. Voids the old one. The codes are shown this once and never again. */
+adminRoutes.post('/security/recovery-codes', requireAal2, async (c) => {
+  const adminId = c.get('admin')!.id;
+  const secret = c.env.SUPABASE_SERVICE_KEY;
+  const codes = Array.from({ length: RECOVERY_CODE_COUNT }, makeCode);
+  const hashes = await Promise.all(codes.map((code) => hashCode(code, adminId, secret)));
+  await c.get('deps').db.rpc('recovery_codes_replace', { adminId, hashes, now: c.get('deps').now().toISOString() });
+  return c.json(checked(recoveryCodesResponse, { codes }));
+});
+
+/**
+ * Lost authenticator: after the emailed code (aal1), one recovery code removes
+ * every authenticator and ends all sessions. The code never grants admin access
+ * itself: only a newly confirmed authenticator does. Five wrong tries lock it
+ * for 15 minutes. The admin address gets a notice.
+ */
+adminRoutes.post('/recovery/use', async (c) => {
+  const { auth, db, mailer, now } = c.get('deps');
+  const admin = c.get('admin')!;
+  const parsed = useRecoveryCodeRequest.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success || normalizeCode(parsed.data.code).length !== 10) return c.json({ error: 'invalid_code' }, 400);
+  const hash = await hashCode(parsed.data.code, admin.id, c.env.SUPABASE_SERVICE_KEY);
+  const { result } = await db.rpc<{ result: 'ok' | 'invalid' | 'locked' }>('recovery_code_use', {
+    adminId: admin.id,
+    hash,
+    now: now().toISOString(),
+  });
+  if (result === 'locked') return c.json({ error: 'locked' }, 429);
+  if (result !== 'ok') return c.json({ error: 'invalid_code' }, 401);
+
+  const authUserId = c.get('session').authUserId;
+  await auth.removeAllAuthenticators(authUserId);
+  await auth.signOutEverywhere(authUserId);
+  clearSessionCookies(c);
+  try {
+    await mailer?.sendRecoveryNotice({ to: admin.email, idempotencyKey: `recovery-${admin.id}-${now().getTime()}` });
+  } catch {
+    // The recovery itself worked; a failed notice must not undo it.
+    console.error('recovery notice failed');
+  }
   return c.json({ ok: true });
 });
 

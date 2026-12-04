@@ -3,6 +3,7 @@ import { renderHtml, renderText, type EmailContent } from '../emails/layout';
 import { WELCOME_COPY } from '../emails/welcome.copy';
 import { TEAM_ALERT_COPY } from '../emails/teamAlert.copy';
 import { LEAD_ALERT_COPY } from '../emails/leadAlert.copy';
+import { RECOVERY_NOTICE_COPY } from '../emails/recoveryNotice.copy';
 
 // Welcome emails through Resend's API. The sign-in codes themselves are still
 // sent by Supabase (through Resend SMTP); this is only for invitations.
@@ -37,7 +38,14 @@ export interface LeadAlertEmail {
   idempotencyKey: string;
 }
 
+export interface RecoveryNoticeEmail {
+  to: string;
+  /** Same key = Resend sends it once, even if the request is retried. */
+  idempotencyKey: string;
+}
+
 export interface Mailer {
+  sendRecoveryNotice(mail: RecoveryNoticeEmail): Promise<void>;
   sendWelcome(mail: WelcomeEmail): Promise<void>;
   sendTeamAlert(mail: TeamAlertEmail): Promise<void>;
   sendLeadAlert(mail: LeadAlertEmail): Promise<void>;
@@ -114,6 +122,19 @@ export function leadAlertEmail(mail: LeadAlertEmail, brand: MailBranding) {
   return { subject: fill(mail.created ? c.subjectNew : c.subjectKnown, values), text: renderText(content), html: renderHtml(content) };
 }
 
+/** Subject, plain text and HTML of the recovery-code notice. Wording: src/emails/recoveryNotice.copy.ts. */
+export function recoveryNoticeEmail(brand: MailBranding) {
+  const c = RECOVERY_NOTICE_COPY;
+  const content: EmailContent = {
+    greeting: c.greeting,
+    intro: `${c.intro} ${c.warning}`,
+    sections: [],
+    button: { label: 'Open the portal', url: brand.portalUrl },
+    footer: fill(c.footer, { brandName: brand.brandName }),
+  };
+  return { subject: c.subject, text: renderText(content), html: renderHtml(content) };
+}
+
 export class ResendMailer implements Mailer {
   constructor(
     private readonly apiKey: string,
@@ -162,5 +183,19 @@ export class ResendMailer implements Mailer {
       body: JSON.stringify({ from: this.from, to: [mail.to], subject, text, html }),
     });
     if (!res.ok) throw new Error(`lead alert email failed: ${res.status}`);
+  }
+
+  async sendRecoveryNotice(mail: RecoveryNoticeEmail) {
+    const { subject, text, html } = recoveryNoticeEmail(this.brand);
+    const res = await fetch(RESEND_EMAILS_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.apiKey}`,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': mail.idempotencyKey,
+      },
+      body: JSON.stringify({ from: this.from, to: [mail.to], subject, text, html }),
+    });
+    if (!res.ok) throw new Error(`recovery notice failed: ${res.status}`);
   }
 }

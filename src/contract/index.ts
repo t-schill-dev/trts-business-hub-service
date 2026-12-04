@@ -130,6 +130,13 @@ export const addAuthenticatorRequest = z.object({ name: z.string().trim().min(1)
 /** POST /admin/security/authenticators/confirm */
 export const confirmAuthenticatorRequest = z.object({ factorId: z.string().min(1).max(100), code: totpCode });
 
+/** GET /admin/security/recovery-codes */
+export const recoveryStatusResponse = z.object({ remaining: z.number().int(), createdAt: z.string().nullable() });
+/** POST /admin/security/recovery-codes: the new set, shown once. */
+export const recoveryCodesResponse = z.object({ codes: z.array(z.string()) });
+/** POST /admin/recovery/use: one recovery code, after the emailed code. */
+export const useRecoveryCodeRequest = z.object({ code: z.string().trim().min(8).max(20) });
+
 /** GET /me */
 export const meResponse = z.discriminatedUnion('role', [
   z.object({
