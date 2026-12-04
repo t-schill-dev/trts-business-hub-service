@@ -126,6 +126,41 @@ crmRoutes.post(
   }),
 );
 
+// Edit the record's name, source and origin. Owner only. Stage, category and follow-up have their own routes.
+crmRoutes.post(
+  '/contacts/:id/organization',
+  requireOwner,
+  handle(async (c) => {
+    const b = await body(c, api.updateOrganizationRequest);
+    await c.get('deps').db.rpc('crm_update_organization', { adminId: adminId(c), organizationId: pathId(c), ...b });
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
+
+// Possible duplicates for a name and emails being typed in. Owner only, like the other writes under /crm.
+crmRoutes.post(
+  '/duplicates',
+  requireOwner,
+  handle(async (c) => {
+    const b = await body(c, api.duplicatesRequest);
+    const matches = await c.get('deps').db.rpc<unknown[]>('crm_find_duplicates', b);
+    return send(c, api.duplicatesResponse, { matches });
+  }),
+);
+
+// Merge another record into this one. Owner only. The emptied record is removed.
+crmRoutes.post(
+  '/contacts/:id/merge',
+  requireOwner,
+  handle(async (c) => {
+    const b = await body(c, api.mergeOrganizationsRequest);
+    const r = await c.get('deps').db.rpc<{ ok: boolean; organizationId: string }>('crm_merge_organizations', {
+      adminId: adminId(c), keepId: pathId(c), mergeId: b.mergeId,
+    });
+    return send(c, api.mergeOrganizationsResponse, r, 200);
+  }),
+);
+
 // People on a record. Owner only; they stay notes-only until invited to the portal.
 crmRoutes.post(
   '/contacts/:id/people',

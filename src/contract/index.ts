@@ -633,6 +633,32 @@ export const crmContactPersonRequest = z.object({
   phone: optionalText(60),
 });
 
+/** POST /admin/crm/contacts/:id/organization: edit the record's name, source and origin. Owner only. */
+export const updateOrganizationRequest = z.object({
+  name: requiredText(200),
+  source: optionalText(60),
+  origin: z.enum(ORIGINS).nullish().transform((s) => s ?? null),
+});
+
+/** POST /admin/crm/duplicates: records that may be the same company or person. Read only. */
+export const duplicatesRequest = z.object({
+  name: z.string().max(200).default(''),
+  emails: z.array(z.string().max(320)).max(20).default([]),
+  excludeOrganizationId: z.string().nullish().transform((s) => s ?? null),
+});
+export const duplicatesResponse = z.object({
+  matches: z.array(z.object({
+    organizationId: z.string(),
+    name: z.string(),
+    lifecycle: z.enum(LIFECYCLES),
+    reasons: z.array(z.enum(['same_email', 'same_name', 'same_domain'])),
+  })),
+});
+
+/** POST /admin/crm/contacts/:id/merge: move everything from mergeId into this record and remove mergeId. Owner only. */
+export const mergeOrganizationsRequest = z.object({ mergeId: id });
+export const mergeOrganizationsResponse = z.object({ ok: z.boolean(), organizationId: id });
+
 export const crmContactRow = z.object({
   organizationId: z.string(),
   name: z.string(),
