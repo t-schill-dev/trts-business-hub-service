@@ -390,6 +390,15 @@ describe('Funnel and tracked links', () => {
     expect(by('unknown')).toMatchObject({ lead: 1, total: 1 });
   });
 
+  it('counts Nurture as Later, not as Lost', async () => {
+    const a = await addLead({ source: 'Event' });
+    const b = await addLead({ organizationName: 'Second', email: 'b@b.example', source: 'Event' });
+    await post(`/deals/${a.body.dealId}/stage`, { stage: 'nurture' });
+    await post(`/deals/${b.body.dealId}/stage`, { stage: 'lost', lostReason: 'Not a fit' });
+    const f = await funnel();
+    expect(f.sources.find((s: any) => s.source === 'Event')).toMatchObject({ lead: 0, later: 1, closed: 1, total: 2 });
+  });
+
   it('the owner makes a tracked link; its lead count follows the label', async () => {
     const r = await post('/links', { label: 'LinkedIn post: accessibility!' });
     expect(r.status).toBe(201);

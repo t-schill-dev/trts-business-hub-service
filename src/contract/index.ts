@@ -830,12 +830,14 @@ export type CrmFollowUp = z.output<typeof crmFollowUp>;
 export type CrmCall = z.output<typeof crmCall>;
 export type CrmClientStep = z.output<typeof crmClientStep>;
 /** GET /admin/crm/funnel: counts by source and stage, and the tracked links. */
-/** Counts by category: Lead (New, Contacted, Call booked), Opportunity (Qualified, Proposal sent), Client (Won), Closed (Nurture, Lost). */
+/** Counts by category: Lead (New, Contacted, Call booked), Opportunity (Qualified, Proposal sent), Client (Won), Later (Nurture), Closed (Lost). */
 const funnelCounts = {
   lead: z.number(),
   opportunity: z.number(),
   client: z.number(),
   closed: z.number(),
+  /** Nurture: waiting for a later follow-up. Not lost, so not in `closed`. */
+  later: z.number(),
   total: z.number(),
   /** Total proposal value of the Won deals (the clients this source or origin brought in). */
   clientValue: z.number(),
