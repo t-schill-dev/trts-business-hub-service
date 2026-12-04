@@ -59,7 +59,7 @@ describe('every protected route has its door', () => {
   });
 
   it('staff without the authenticator code (aal1) only reach the sign-in setup routes', async () => {
-    for (const r of routes.filter((x) => x.path.startsWith('/api/admin') && !x.path.startsWith('/api/admin/mfa'))) {
+    for (const r of routes.filter((x) => x.path.startsWith('/api/admin') && !x.path.startsWith('/api/admin/mfa') && x.path !== '/api/admin/recovery/use')) {
       for (const who of [OWNER, ASSISTANT]) {
         const res = await call(r, cookie(who, 'aal1'));
         expect(res.status, `${who} ${r.method} ${r.path}`).toBe(403);

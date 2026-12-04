@@ -138,6 +138,12 @@ export class FakeAuth implements AuthClient {
     const id = this.verifiedFactors.get(user);
     return id ? this.verifyTotp(accessToken, id, code) : null;
   }
+  removedAll: string[] = [];
+  async removeAllAuthenticators(authUserId: string) {
+    this.removedAll.push(authUserId);
+    this.verifiedFactors.delete(authUserId);
+    this.extraFactors.delete(authUserId);
+  }
   async enrollTotp(accessToken: string, name?: string): Promise<TotpEnrollment> {
     if (name === 'taken') throw new NameTakenError();
     this.enrolledNames.push(name);
@@ -168,6 +174,10 @@ export const verifyToken = async (token: string): Promise<Session | null> => {
 };
 
 export class FakeMailer implements Mailer {
+  recoveryNotices: { to: string }[] = [];
+  async sendRecoveryNotice(mail: { to: string }) {
+    this.recoveryNotices.push(mail);
+  }
   sent: WelcomeEmail[] = [];
   failFor = new Set<string>();
   async sendWelcome(mail: WelcomeEmail) {
