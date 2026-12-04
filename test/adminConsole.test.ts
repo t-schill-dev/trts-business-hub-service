@@ -383,6 +383,89 @@ describe('people, approver and people limit', () => {
     expect(page.activity.map((a: any) => a.event)).toContain('project_closed');
   });
 
+  it('deletes a client for good: needs the name and the code, removes everything and the stored files', async () => {
+    const { json } = await createClient();
+    const orgId = json.organizationId;
+    const keep = (
+      await createClient({
+        organization: { name: 'Pine Camp', peopleLimit: 3 },
+        project: { name: 'Pine course' },
+        contacts: [{ displayName: 'Sam Cole', email: 'sam@pine.example' }],
+        approverIndex: 0,
+      })
+    ).json.organizationId;
+    expect(keep).toBeTruthy();
+    // a file stored for the client
+    const f = await ctx.post(`/api/admin/clients/${orgId}/files/upload`, { name: 'Brief.pdf', size: 100, folder: 'from_owner' }, admin());
+    const fj = (await f.json()) as any;
+    const key = new URL(fj.uploadUrl).pathname.split('/up/')[1]!;
+    ctx.storage.objects.set(key, new Uint8Array([0x25, 0x50, 0x44, 0x46, ...new Array(96).fill(0)]));
+    await ctx.post(`/api/admin/files/${fj.documentId}/complete`, {}, admin());
+
+    const summary = (await (await ctx.call(`/api/admin/clients/${orgId}/delete-summary`, { headers: admin() })).json()) as any;
+    expect(summary).toMatchObject({ name: 'Harbor Health', people: 2, projects: 1, openProjects: 1, files: 1 });
+    expect((await ctx.post(`/api/admin/clients/${orgId}/delete`, { name: 'Other', totpCode: '123456' }, admin())).status).toBe(409);
+    expect((await ctx.post(`/api/admin/clients/${orgId}/delete`, { name: 'harbor health', totpCode: '000000' }, admin())).status).toBe(401);
+    expect(ctx.storage.objects.has(key)).toBe(true);
+    const done = await ctx.post(`/api/admin/clients/${orgId}/delete`, { name: 'harbor health', totpCode: '123456' }, admin());
+    expect(done.status).toBe(200);
+    expect(ctx.storage.objects.has(key)).toBe(false);
+    // the audit tables still refuse changes to anyone else, and keep one line saying a client was deleted
+    expect((await pg.query<{ n: number }>(`select count(*)::int as n from portal.activity_log where event = 'client_deleted' and organization_id is null`)).rows[0]!.n).toBe(1);
+    await expect(pg.query(`delete from portal.activity_log where event = 'client_deleted'`)).rejects.toThrow(/append_only/);
+    for (const t of ['organizations', 'people', 'projects', 'steps', 'documents']) {
+      const col = t === 'organizations' ? 'id' : t === 'steps' ? 'id' : 'organization_id';
+      if (t === 'steps') continue;
+      const n = (await pg.query<{ n: number }>(`select count(*)::int as n from portal.${t} where ${col} = $1`, [orgId])).rows[0]!.n;
+      expect(n).toBe(0);
+    }
+    expect((await pg.query<{ n: number }>(`select count(*)::int as n from portal.organizations where id = $1`, [keep])).rows[0]!.n).toBe(1);
+    expect((await ctx.call(`/api/admin/clients/${orgId}`, { headers: admin() })).status).toBe(404);
+  });
+
+  it('starts a new project for a restored client, once, with the approver and steps', async () => {
+    const { json } = await createClient();
+    const orgId = json.organizationId;
+    const page = (await client(orgId)) as any;
+    const approver = page.people[0].id;
+    const body = async () => ({
+      project: { name: 'Second course' },
+      approverPersonId: approver,
+      links: { agreement: 'https://app.pandadoc.com/s/xyz', deposit_invoice: 'https://invoice.example/9', kickoff: 'https://cal.example/k' },
+      steps: await defaultSteps(),
+    });
+    // an open project blocks a second one
+    expect((await ctx.post(`/api/admin/clients/${orgId}/start-project`, await body(), admin())).status).toBe(409);
+    await ctx.post(`/api/admin/projects/${json.projectId}/close`, {}, admin());
+    await ctx.post(`/api/admin/clients/${orgId}/archive`, { archived: true }, admin());
+    expect((await ctx.post(`/api/admin/clients/${orgId}/start-project`, await body(), admin())).status).toBe(409);
+    await ctx.post(`/api/admin/clients/${orgId}/archive`, { archived: false }, admin());
+    const bad = { ...(await body()), approverPersonId: '00000000-0000-4000-8000-0000000000aa' };
+    expect((await ctx.post(`/api/admin/clients/${orgId}/start-project`, bad, admin())).status).toBe(400);
+    const ok = await ctx.post(`/api/admin/clients/${orgId}/start-project`, await body(), admin());
+    expect(ok.status).toBe(201);
+    const open = (await pg.query<{ name: string; phase: string }>(`select name, phase from portal.projects where organization_id = $1 and phase <> 'closed'`, [orgId])).rows;
+    expect(open).toEqual([{ name: 'Second course', phase: 'onboarding' }]);
+    const steps = (await pg.query<{ n: number }>(`select count(*)::int as n from portal.steps s join portal.projects p on p.id = s.project_id where p.name = 'Second course'`)).rows[0]!.n;
+    expect(steps).toBeGreaterThan(0);
+  });
+
+  it('adds, changes and removes a person on a record; the first is the main contact and a removal promotes the next', async () => {
+    const lead = await ctx.post('/api/admin/crm/leads', { organizationName: 'Pine Camp', contactName: 'Sam Cole' }, admin());
+    expect(lead.status).toBe(201);
+    const orgId = ((await lead.json()) as any).organizationId as string;
+    expect((await ctx.post(`/api/admin/crm/contacts/${orgId}/people`, { name: 'Jo Lin', email: 'JO@pine.example' }, admin())).status).toBe(200);
+    const rows = async () => (await pg.query<{ id: string; name: string; email: string | null; is_main: boolean }>(`select id, name, email, is_main from portal.crm_contacts where organization_id = $1 order by created_at`, [orgId])).rows;
+    let list = await rows();
+    expect(list.map((x) => [x.name, x.email, x.is_main])).toEqual([['Sam Cole', null, true], ['Jo Lin', 'jo@pine.example', false]]);
+    expect((await ctx.post(`/api/admin/crm/contacts/${orgId}/people/${list[1]!.id}`, { name: 'Jo Lin-Park' }, admin())).status).toBe(200);
+    expect((await ctx.post(`/api/admin/crm/contacts/${orgId}/people/${list[0]!.id}/remove`, {}, admin())).status).toBe(200);
+    list = await rows();
+    expect(list.map((x) => [x.name, x.is_main])).toEqual([['Jo Lin-Park', true]]);
+    expect((await ctx.post(`/api/admin/crm/contacts/${orgId}/people/${list[0]!.id}/remove`, {}, admin())).status).toBe(200);
+    expect((await ctx.post(`/api/admin/crm/contacts/${orgId}/people/${list[0]!.id}/remove`, {}, admin())).status).toBe(404);
+  });
+
   it('will not reactivate someone who is already active', async () => {
     const { json } = await createClient();
     const lee = (await client(json.organizationId)).people[1];

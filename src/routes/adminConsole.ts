@@ -186,6 +186,74 @@ adminConsoleRoutes.post(
   }),
 );
 
+/** What a delete would remove, for the warning screen. */
+adminConsoleRoutes.get(
+  '/clients/:id/delete-summary',
+  handle(async (c) => {
+    const summary = await c.get('deps').db.rpc('admin_client_delete_summary', { adminId: adminId(c), organizationId: pathId(c) });
+    return send(c, api.deleteSummaryResponse, summary);
+  }),
+);
+
+/**
+ * Delete a client or lead for good. The owner types the name again and gives the authenticator
+ * code. Everything attached goes with it: people, projects, steps, files (also from storage), deals.
+ */
+adminConsoleRoutes.post(
+  '/clients/:id/delete',
+  handle(async (c) => {
+    const organizationId = pathId(c);
+    const b = await body(c, api.deleteClientRequest);
+    const { db, auth } = c.get('deps');
+    const summary = await db.rpc<{ name: string }>('admin_client_delete_summary', { adminId: adminId(c), organizationId });
+    if (b.name.trim().toLowerCase() !== summary.name.trim().toLowerCase()) return c.json({ error: 'name_mismatch' }, 409);
+    if (!(await confirmAuthenticator(c, b.totpCode))) return c.json({ error: 'authenticator_code_wrong' }, 401);
+    const gone = await db.rpc<{ r2Keys: string[]; authUserIds: string[] }>('admin_delete_client', { adminId: adminId(c), organizationId });
+    // The records are gone. Now the stored files and any open sessions; a failure here is only logged.
+    const storage = c.get('deps').storage;
+    let leftInStorage = 0;
+    for (const key of gone.r2Keys) {
+      try {
+        await storage?.remove(key);
+      } catch {
+        leftInStorage += 1;
+      }
+    }
+    for (const authUserId of gone.authUserIds) {
+      try {
+        await auth.signOutEverywhere(authUserId);
+      } catch {
+        // Access is already gone: the people rows no longer exist.
+      }
+    }
+    if (leftInStorage) console.error('client deleted; stored files not removed:', leftInStorage);
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
+
+/** Start a project for a client that has none open (restored, or never came through the pipeline). */
+adminConsoleRoutes.post(
+  '/clients/:id/start-project',
+  handle(async (c) => {
+    const organizationId = pathId(c);
+    const b = await body(c, api.startProjectRequest);
+    const steps = b.steps.map((s) => ({
+      ...s,
+      link: s.link ?? (s.linkSlot ? (b.links[s.linkSlot] ?? null) : null),
+      signingProvider: s.linkSlot === 'agreement' ? b.signingProvider : null,
+    }));
+    const created = await c.get('deps').db.rpc('admin_start_project', {
+      adminId: adminId(c),
+      organizationId,
+      project: b.project,
+      approverPersonId: b.approverPersonId,
+      steps,
+      now: nowIso(c),
+    });
+    return send(c, api.startProjectResponse, created, 201);
+  }),
+);
+
 /** Add client wizard. Saves a draft; with send: true also sends the invitations. */
 adminConsoleRoutes.post(
   '/clients',

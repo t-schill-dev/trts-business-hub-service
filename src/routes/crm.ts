@@ -126,6 +126,38 @@ crmRoutes.post(
   }),
 );
 
+// People on a record. Owner only; they stay notes-only until invited to the portal.
+crmRoutes.post(
+  '/contacts/:id/people',
+  requireOwner,
+  handle(async (c) => {
+    const b = await body(c, api.crmContactPersonRequest);
+    await c.get('deps').db.rpc('crm_add_contact', { adminId: adminId(c), organizationId: pathId(c), ...b });
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
+crmRoutes.post(
+  '/contacts/:id/people/:personId',
+  requireOwner,
+  handle(async (c) => {
+    const b = await body(c, api.crmContactPersonRequest);
+    await c.get('deps').db.rpc('crm_update_contact', {
+      adminId: adminId(c), organizationId: pathId(c), contactId: api.id.parse(c.req.param('personId')), ...b,
+    });
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
+crmRoutes.post(
+  '/contacts/:id/people/:personId/remove',
+  requireOwner,
+  handle(async (c) => {
+    await c.get('deps').db.rpc('crm_remove_contact', {
+      adminId: adminId(c), organizationId: pathId(c), contactId: api.id.parse(c.req.param('personId')),
+    });
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
+
 /**
  * Invite to portal: a lead becomes a client. Creates the people, project and
  * onboarding steps, marks the deal Won, and (with send: true) sends the welcome
