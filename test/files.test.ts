@@ -170,6 +170,35 @@ describe('files', () => {
     expect((await ctx.post(`/api/me/files/${j.documentId}/complete`, {}, as('dana@harbor.example'))).status).toBe(422);
   });
 
+  it('a client removes their own file: it leaves the list and the stored object is deleted; others cannot', async () => {
+    await addClient('Harbor Health', harbor);
+    await addClient('Pine Camp', [{ displayName: 'Sam Cole', email: 'sam@pine.example' }]);
+    const { documentId, key } = await upload('dana@harbor.example', 'Mine.pdf', pdf());
+    await ctx.post(`/api/me/files/${documentId}/complete`, {}, as('dana@harbor.example'));
+    // another organization cannot remove it
+    expect((await ctx.send('DELETE', `/api/me/files/${documentId}`, undefined, as('sam@pine.example'))).status).toBe(404);
+    expect(ctx.storage.objects.has(key)).toBe(true);
+    // a colleague at the same organization can
+    expect((await ctx.send('DELETE', `/api/me/files/${documentId}`, undefined, as('lee@harbor.example'))).status).toBe(200);
+    expect((await json(await ctx.call('/api/me/files', { headers: as('dana@harbor.example') }))).files).toEqual([]);
+    expect(ctx.storage.objects.has(key)).toBe(false);
+    expect((await ctx.call(`/api/me/files/${documentId}/download`, { headers: as('dana@harbor.example') })).status).toBe(404);
+    expect((await ctx.send('DELETE', `/api/me/files/${documentId}`, undefined, as('dana@harbor.example'))).status).toBe(404);
+  });
+
+  it('a client cannot remove a signed or owner file; the owner Remove deletes the stored object', async () => {
+    const { organizationId } = await addClient('Harbor Health', harbor);
+    const r = await ctx.post(`/api/admin/clients/${organizationId}/files/upload`, { name: 'Signed.pdf', size: 100, folder: 'signed' }, admin);
+    const j = await json(r);
+    const key = new URL(j.uploadUrl).pathname.split('/up/')[1]!;
+    ctx.storage.objects.set(key, pdf(100));
+    await ctx.post(`/api/admin/files/${j.documentId}/complete`, {}, admin);
+    expect((await ctx.send('DELETE', `/api/me/files/${j.documentId}`, undefined, as('dana@harbor.example'))).status).toBe(404);
+    expect(ctx.storage.objects.has(key)).toBe(true);
+    expect((await ctx.send('DELETE', `/api/admin/files/${j.documentId}`, undefined, admin)).status).toBe(200);
+    expect(ctx.storage.objects.has(key)).toBe(false);
+  });
+
   it('one client can never list, download or complete another client\'s file', async () => {
     await addClient('Harbor Health', harbor);
     await addClient('Pine Camp', [{ displayName: 'Sam Cole', email: 'sam@pine.example' }]);
