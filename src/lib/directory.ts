@@ -104,16 +104,18 @@ export class SupabaseRestDirectory implements Directory {
     };
   }
 
+  // A person of an archived client has no access: the organization must be active (yes/no flag).
+  // Checked on every request, so archiving ends a signed-in session on its next click.
   async findActivePersonByEmail(email: string) {
     const r = await this.one<Record<string, unknown>>(
-      `people?select=*&active=eq.true&invited_at=not.is.null&email=eq.${encodeURIComponent(email)}`,
+      `people?select=*,organizations!inner(active)&organizations.active=is.true&active=eq.true&invited_at=not.is.null&email=eq.${encodeURIComponent(email)}`,
     );
     return r ? this.toPerson(r) : null;
   }
 
   async findActivePersonByAuthUser(authUserId: string) {
     const r = await this.one<Record<string, unknown>>(
-      `people?select=*&active=eq.true&invited_at=not.is.null&auth_user_id=eq.${encodeURIComponent(authUserId)}`,
+      `people?select=*,organizations!inner(active)&organizations.active=is.true&active=eq.true&invited_at=not.is.null&auth_user_id=eq.${encodeURIComponent(authUserId)}`,
     );
     return r ? this.toPerson(r) : null;
   }
