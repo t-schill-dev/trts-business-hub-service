@@ -1064,6 +1064,11 @@ export const fileRecord = z.object({
   projectId: z.string().nullable().optional(),
   projectName: z.string().nullable().optional(),
   projectPhase: z.enum(['onboarding', 'project', 'closed']).nullable().optional(),
+  /** Who uploaded it: a client's person or the owner. uploadedBy is the person's name for a client file. */
+  uploadedByRole: z.enum(['client', 'owner']).optional(),
+  uploadedBy: z.string().nullable().optional(),
+  /** True when the person asking uploaded this file (for the owner's list: the owner did). */
+  mine: z.boolean().optional(),
   /** Files in a closed project are deleted 6 months after it closed; this is that date. */
   expiresAt: z.string().nullable().optional(),
   /** Set once the stored file has been deleted; the record stays, the download does not. */
