@@ -178,8 +178,9 @@ describe('files', () => {
     // another organization cannot remove it
     expect((await ctx.send('DELETE', `/api/me/files/${documentId}`, undefined, as('sam@pine.example'))).status).toBe(404);
     expect(ctx.storage.objects.has(key)).toBe(true);
-    // a colleague at the same organization can
-    expect((await ctx.send('DELETE', `/api/me/files/${documentId}`, undefined, as('lee@harbor.example'))).status).toBe(200);
+    // a colleague at the same organization cannot: only the person who added it
+    expect((await ctx.send('DELETE', `/api/me/files/${documentId}`, undefined, as('lee@harbor.example'))).status).toBe(404);
+    expect((await ctx.send('DELETE', `/api/me/files/${documentId}`, undefined, as('dana@harbor.example'))).status).toBe(200);
     expect((await json(await ctx.call('/api/me/files', { headers: as('dana@harbor.example') }))).files).toEqual([]);
     expect(ctx.storage.objects.has(key)).toBe(false);
     expect((await ctx.call(`/api/me/files/${documentId}/download`, { headers: as('dana@harbor.example') })).status).toBe(404);

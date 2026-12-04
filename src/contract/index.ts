@@ -1074,6 +1074,34 @@ export const calendarEventsResponse = z.object({
 export type CalendarLink = z.output<typeof calendarLink>;
 export type CalendarEvent = z.output<typeof calendarEvent>;
 
+// ------------------------------------------------------------------- actions
+/** Actions: things the owner asks a client to do. Sent from the admin portal, listed on the client's Actions page. */
+export const ACTION_KINDS = ['documents', 'invoice', 'other'] as const;
+export const actionRecord = z.object({
+  id: z.string(),
+  kind: z.enum(ACTION_KINDS),
+  title: z.string(),
+  note: z.string(),
+  linkUrl: z.string().nullable(),
+  dueOn: z.string().nullable(),
+  status: z.enum(['open', 'done', 'cancelled']),
+  createdAt: z.string(),
+  closedAt: z.string().nullable(),
+  /** Who closed it: the client (documents, other) or the owner. */
+  closedBy: z.enum(['client', 'owner']).nullable(),
+});
+export const actionsResponse = z.object({ actions: z.array(actionRecord) });
+/** POST /admin/clients/:id/actions (owner only). linkUrl is for an invoice: https only. */
+export const createActionRequest = z.object({
+  kind: z.enum(ACTION_KINDS),
+  title: requiredText(200),
+  note: z.string().trim().max(2000).default(''),
+  linkUrl: z.string().trim().url().max(500).startsWith('https://').optional(),
+  dueOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+});
+/** POST /admin/actions/:id/status (owner only): mark Done, cancel, or reopen. */
+export const setActionStatusRequest = z.object({ status: z.enum(['open', 'done', 'cancelled']) });
+
 // ------------------------------------------------------------------- files (Phase 4)
 export const fileFolder = z.enum(['from_client', 'from_owner', 'signed']);
 export const fileRecord = z.object({
