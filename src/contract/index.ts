@@ -950,6 +950,10 @@ export const fileRecord = z.object({
   contentType: z.string(),
   readOnly: z.boolean(),
   addedAt: z.string().nullable(),
+  /** The project the file belongs to; none while the person is still a lead. */
+  projectId: z.string().nullable().optional(),
+  projectName: z.string().nullable().optional(),
+  projectPhase: z.enum(['onboarding', 'project', 'closed']).nullable().optional(),
 });
 export const filesResponse = z.object({ files: z.array(fileRecord) });
 /** Ask to upload. The API checks name, size and type, then answers with a short-lived link. */

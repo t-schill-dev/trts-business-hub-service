@@ -97,6 +97,33 @@ describe('files', () => {
     expect(log.downloads).toEqual([expect.objectContaining({ name: 'Handbook.pdf', by: 'Lee Park' })]);
   });
 
+  it('files say which project they are in, and files added before a project exists move onto it', async () => {
+    const { organizationId } = await addClient('Harbor Health', harbor);
+    const { documentId } = await upload('dana@harbor.example', 'Handbook.pdf', pdf());
+    await ctx.post(`/api/me/files/${documentId}/complete`, {}, as('dana@harbor.example'));
+    const list = await json(await ctx.call('/api/me/files', { headers: as('dana@harbor.example') }));
+    expect(list.files[0]).toMatchObject({ projectName: expect.any(String), projectPhase: 'onboarding' });
+    const first = list.files[0].projectId as string;
+
+    // A file with no project (a proposal sent while they were still a lead) ...
+    await pg.query(
+      `insert into portal.documents (organization_id, folder, display_name, r2_key, size_bytes, content_type, status, uploaded_by_admin, ready_at)
+       values ($1, 'from_owner', 'Proposal.pdf', 'k-lead', 10, 'application/pdf', 'ready', $2, now())`,
+      [organizationId, ADMIN_ID],
+    );
+    // ... moves onto the next project that is created for that organization.
+    await pg.query(`update portal.projects set phase = 'closed' where id = $1`, [first]);
+    await pg.query(`insert into portal.projects (organization_id, name) values ($1, 'Second course')`, [organizationId]);
+    const after = await pg.query<{ name: string; project: string }>(
+      `select d.display_name as name, p.name as project from portal.documents d join portal.projects p on p.id = d.project_id
+        where d.organization_id = $1 order by d.display_name`,
+      [organizationId],
+    );
+    expect(after.rows.find((r) => r.name === 'Proposal.pdf')?.project).toBe('Second course');
+    // Earlier project files stay with the earlier project.
+    expect(after.rows.find((r) => r.name === 'Handbook.pdf')?.project).not.toBe('Second course');
+  });
+
   it('refuses types that are not accepted, and a file whose content does not match its name', async () => {
     await addClient('Harbor Health', harbor);
     expect((await up('dana@harbor.example', { name: 'run.exe', size: 10 })).status).toBe(400);
