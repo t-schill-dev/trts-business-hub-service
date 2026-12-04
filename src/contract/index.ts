@@ -1089,6 +1089,9 @@ export const actionRecord = z.object({
   closedAt: z.string().nullable(),
   /** The onboarding step it was sent from, if any. A step action closes when its step does. */
   stepId: z.string().nullable().optional(),
+  /** The file sent with it (an invoice as a file), and its name while the file still exists. */
+  documentId: z.string().nullable().optional(),
+  fileName: z.string().nullable().optional(),
   /** Who closed it: the client (documents, other) or the owner. */
   closedBy: z.enum(['client', 'owner']).nullable(),
 });
@@ -1101,7 +1104,8 @@ export const createActionRequest = z.object({
   linkUrl: z.string().trim().url().max(500).startsWith('https://').optional(),
   dueOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
-/** POST /admin/steps/:id/action (owner only): send this onboarding step to the client as an action. */
+/** POST /admin/steps/:id/action (owner only): send this onboarding step to the client as an action. documentId: an invoice file already uploaded to Files. */
+export const sendStepActionRequest = z.object({ documentId: z.string().uuid().optional() });
 
 /** POST /admin/actions/:id/status (owner only): mark Done, cancel, or reopen. */
 export const setActionStatusRequest = z.object({ status: z.enum(['open', 'done', 'cancelled']) });
@@ -1126,7 +1130,7 @@ export const fileRecord = z.object({
   /** True when the person asking uploaded this file (for the owner's list: the owner did). */
   mine: z.boolean().nullable().optional(),
   /** What the file is for: the proposal or the signed agreement. Other files have none. */
-  purpose: z.enum(['proposal', 'signed_agreement']).nullable().optional(),
+  purpose: z.enum(['proposal', 'signed_agreement', 'invoice']).nullable().optional(),
   /** Files in a closed project are deleted 6 months after it closed; this is that date. */
   expiresAt: z.string().nullable().optional(),
   /** Set once the stored file has been deleted; the record stays, the download does not. */
@@ -1142,7 +1146,7 @@ export const startUploadRequest = z.object({
   /** Owner only: the From owner folder or Signed documents. */
   folder: z.enum(['from_owner', 'signed']).optional(),
   /** Owner only: the proposal (moves the deal to Proposal sent) or the signed agreement (ticks the agreement step). */
-  purpose: z.enum(['proposal', 'signed_agreement']).optional(),
+  purpose: z.enum(['proposal', 'signed_agreement', 'invoice']).optional(),
 });
 export const startUploadResponse = z.object({
   documentId: z.string(),
