@@ -590,8 +590,22 @@ export const createLeadRequest = z.object({
   nextStep: optionalText(300),
   followUpOn: isoDate.nullish().transform((s) => s ?? null),
   tags: crmTags,
+  /** "Create anyway": skip the duplicate warning. */
+  force: z.boolean().optional(),
 });
-export const createLeadResponse = z.object({ organizationId: z.string(), dealId: z.string() });
+export const duplicateMatch = z.object({
+  organizationId: z.string(),
+  name: z.string(),
+  lifecycle: z.string(),
+  reasons: z.array(z.enum(['same_email', 'same_name', 'same_domain'])),
+});
+/** created:false with duplicates means nothing was written; ask the owner, then send force:true. */
+export const createLeadResponse = z.object({
+  created: z.boolean(),
+  organizationId: z.string().optional(),
+  dealId: z.string().optional(),
+  duplicates: z.array(duplicateMatch).optional(),
+});
 
 /**
  * What the client sees in their portal right now, shown on the hub's sales side
@@ -687,6 +701,17 @@ export const crmContactRow = z.object({
   active: z.boolean(),
   /** Every email on the client (portal people and CRM contacts), for searching. */
   emails: z.array(z.string()),
+  /** Everyone on the organization, for the list and for searching by person. */
+  people: z.array(z.object({
+    name: z.string(),
+    email: z.string().nullable(),
+    title: z.string().nullable(),
+    isMain: z.boolean(),
+    /** True once the person is invited to the portal. */
+    portalAccess: z.boolean(),
+  })),
+  /** Set when a lead that arrived by itself looks like another record. A label, never a merge. */
+  possibleDuplicateOf: z.string().nullable(),
 });
 export const crmContactsResponse = z.object({ contacts: z.array(crmContactRow) });
 
@@ -700,6 +725,8 @@ export const crmRecordResponse = z.object({
     tags: z.array(z.string()),
     createdAt: z.string(),
     archivedAt: z.string().nullable(),
+    possibleDuplicateOf: z.string().nullable(),
+    possibleDuplicateName: z.string().nullable(),
   }),
   contacts: z.array(z.object({
     id: z.string(),
@@ -708,6 +735,7 @@ export const crmRecordResponse = z.object({
     title: z.string().nullable(),
     phone: z.string().nullable(),
     isMain: z.boolean(),
+    portalAccess: z.boolean(),
   })),
   deals: z.array(z.object({
     id: z.string(),
