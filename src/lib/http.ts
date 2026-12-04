@@ -14,6 +14,10 @@ export type Ctx = Context<AppEnv>;
 const STATUS: Record<string, 400 | 403 | 404 | 409> = {
   comments_off: 409,
   not_found: 404,
+  not_a_client: 409,
+  client_archived: 409,
+  project_open: 409,
+  already_closed: 409,
   not_yours: 403,
   not_owner: 403,
   forbidden: 403,
