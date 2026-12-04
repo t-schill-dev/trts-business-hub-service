@@ -31,6 +31,8 @@ export interface AuthClient {
   listAuthenticators(accessToken: string): Promise<AuthenticatorInfo[]>;
   /** Remove one authenticator. Supabase asks for an aal2 session when a confirmed one exists. */
   removeAuthenticator(accessToken: string, factorId: string): Promise<boolean>;
+  /** Admin call: remove every authenticator of this user (used when a recovery code is accepted). */
+  removeAllAuthenticators(authUserId: string): Promise<void>;
   /** Check a code against each confirmed authenticator; the one that matches wins. */
   verifyAnyTotp(accessToken: string, code: string): Promise<AuthTokens | null>;
   /** Check an authenticator code. A correct code returns a new (aal2) session. */
@@ -202,6 +204,20 @@ export class SupabaseAuthClient implements AuthClient {
       headers: this.userHeaders(accessToken),
     });
     return res.ok;
+  }
+
+  async removeAllAuthenticators(authUserId: string) {
+    const id = encodeURIComponent(authUserId);
+    const res = await fetch(`${this.url}/auth/v1/admin/users/${id}/factors`, { headers: this.headers(this.serviceKey) });
+    if (!res.ok) throw new Error(`list factors failed: ${res.status}`);
+    const list = (await res.json()) as { id: string }[];
+    for (const f of list) {
+      const del = await fetch(`${this.url}/auth/v1/admin/users/${id}/factors/${encodeURIComponent(f.id)}`, {
+        method: 'DELETE',
+        headers: this.headers(this.serviceKey),
+      });
+      if (!del.ok) throw new Error(`remove factor failed: ${del.status}`);
+    }
   }
 
   async verifyAnyTotp(accessToken: string, code: string) {
