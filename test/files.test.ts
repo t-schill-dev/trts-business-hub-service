@@ -1,7 +1,9 @@
 import { PGlite } from '@electric-sql/pglite';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { setup } from './helpers';
+import { setup, testEnv } from './helpers';
+import { createApp } from '../src/app';
 import { freshDatabase, PgDb } from './pgDb';
+import { runFileExpiry } from '../src/lib/fileExpiry';
 
 // Files (Phase 4): upload, complete, download, log. Real migrations on an in-memory Postgres,
 // storage replaced by an in-memory fake.
@@ -124,6 +126,32 @@ describe('files', () => {
     expect(after.rows.find((r) => r.name === 'Handbook.pdf')?.project).not.toBe('Second course');
   });
 
+  it('files are deleted 6 months after their project closes; the record stays and the download stops', async () => {
+    const { organizationId } = await addClient('Harbor Health', harbor);
+    const { documentId, key } = await upload('dana@harbor.example', 'Handbook.pdf', pdf());
+    await ctx.post(`/api/me/files/${documentId}/complete`, {}, as('dana@harbor.example'));
+    const open = await json(await ctx.call('/api/me/files', { headers: as('dana@harbor.example') }));
+    expect(open.files[0].expiresAt).toBeNull();
+
+    await pg.query(`update portal.projects set phase = 'closed' where organization_id = $1`, [organizationId]);
+    const closed = await json(await ctx.call('/api/me/files', { headers: as('dana@harbor.example') }));
+    expect(closed.files[0].expiresAt).toEqual(expect.any(String));
+
+    const deps = { ...ctx.deps };
+    const soon = new Date(Date.now() + 5 * 30 * 24 * 3600 * 1000);
+    expect(await runFileExpiry({ ...deps, now: () => soon })).toBe(0);
+    expect(ctx.storage.objects.has(key)).toBe(true);
+
+    const later = new Date(Date.now() + 190 * 24 * 3600 * 1000);
+    expect(await runFileExpiry({ ...deps, now: () => later })).toBe(1);
+    expect(ctx.storage.objects.has(key)).toBe(false);
+    expect(await runFileExpiry({ ...deps, now: () => later })).toBe(0);
+
+    const after = await json(await ctx.call('/api/me/files', { headers: as('dana@harbor.example') }));
+    expect(after.files[0]).toMatchObject({ name: 'Handbook.pdf', projectPhase: 'closed', expiredAt: expect.any(String) });
+    expect((await ctx.call(`/api/me/files/${documentId}/download`, { headers: as('dana@harbor.example') })).status).toBe(404);
+  });
+
   it('refuses types that are not accepted, and a file whose content does not match its name', async () => {
     await addClient('Harbor Health', harbor);
     expect((await up('dana@harbor.example', { name: 'run.exe', size: 10 })).status).toBe(400);
@@ -176,10 +204,19 @@ describe('files', () => {
     const res = await up('dana@harbor.example', { name: 'A.pdf', size: 10 });
     expect(res.status).toBe(503);
     const body = await json(res);
-    expect(body.error).toBe('storage_unavailable');
-    // Outside production the answer names the settings that are not set (names only).
-    expect(Array.isArray(body.missing)).toBe(true);
-    expect(JSON.stringify(body)).not.toMatch(/acct|bucket/);
+    // A local copy (the tests run as local) tells the person to use UAT; deployed environments keep the real check.
+    expect(body.error).toBe('storage_local_only');
+    const deployedApp = createApp(() => ctx.deps);
+    const deployed = await json(
+      await deployedApp.request(
+        '/api/me/files/upload',
+        { method: 'POST', headers: { 'Content-Type': 'application/json', ...as('dana@harbor.example') }, body: JSON.stringify({ name: 'A.pdf', size: 10 }) },
+        { ...testEnv, ENVIRONMENT: 'uat', R2_ACCESS_KEY_ID: '', R2_SECRET_ACCESS_KEY: '' },
+      ),
+    );
+    expect(deployed.error).toBe('storage_unavailable');
+    expect(Array.isArray(deployed.missing)).toBe(true);
+    expect(JSON.stringify(deployed)).not.toMatch(/acct|bucket/);
   });
 });
 
