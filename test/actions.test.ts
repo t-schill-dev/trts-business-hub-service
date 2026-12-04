@@ -131,6 +131,16 @@ describe('step actions', () => {
     expect(mine.actions[0]).toMatchObject({ status: 'done', stepId });
   });
 
+  it('a deposit invoice step can be sent without a link (the invoice is a file), other link steps cannot', async () => {
+    const { stepId } = await addClient('Harbor Health', harbor);
+    await pg.query(`update portal.steps set link = null where id = $1`, [stepId]);
+    expect((await ctx.post(`/api/admin/steps/${stepId}/action`, {}, admin)).status).toBe(400);
+    await pg.query(`update portal.steps set link_slot = 'deposit_invoice', signing_provider = null where id = $1`, [stepId]);
+    const res = await ctx.post(`/api/admin/steps/${stepId}/action`, {}, admin);
+    expect(res.status).toBe(201);
+    expect(await json(res)).toMatchObject({ kind: 'invoice', stepId, linkUrl: null, status: 'open' });
+  });
+
   it('a client cannot send a step action', async () => {
     const { stepId } = await addClient('Harbor Health', harbor);
     expect((await ctx.post(`/api/admin/steps/${stepId}/action`, {}, as('dana@harbor.example'))).status).toBeGreaterThanOrEqual(401);
