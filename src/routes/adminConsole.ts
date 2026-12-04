@@ -522,6 +522,16 @@ adminConsoleRoutes.post(
   }),
 );
 
+/** The owner closes a project by hand. Its files are removed 6 months later. */
+adminConsoleRoutes.post(
+  '/projects/:id/close',
+  handle(async (c) => {
+    const projectId = pathId(c);
+    await c.get('deps').db.rpc('admin_close_project', { adminId: adminId(c), projectId });
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
+
 // -------------------------------------------------------------- team and roles
 
 /** Settings, Team and roles: who has staff access. Both roles can read it. */
