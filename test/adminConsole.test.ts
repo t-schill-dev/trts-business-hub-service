@@ -355,6 +355,34 @@ describe('people, approver and people limit', () => {
     expect(again.clients.find((c: any) => c.id === orgId).archivedAt).toBeNull();
   });
 
+  it('archiving sets the client inactive and restoring sets it active again', async () => {
+    const { json } = await createClient();
+    const orgId = json.organizationId;
+    const active = async () => (await pg.query<{ active: boolean }>(`select active from portal.organizations where id = $1`, [orgId])).rows[0]!.active;
+    expect(await active()).toBe(true);
+    await ctx.post(`/api/admin/clients/${orgId}/archive`, { archived: true }, admin());
+    expect(await active()).toBe(false);
+    const contacts = (await (await ctx.call('/api/admin/crm/contacts', { headers: admin() })).json()) as any;
+    const row = contacts.contacts.find((x: any) => x.organizationId === orgId);
+    expect(row.active).toBe(false);
+    expect(row.emails).toEqual(['dana@harbor.example', 'lee@harbor.example']);
+    await ctx.post(`/api/admin/clients/${orgId}/archive`, { archived: false }, admin());
+    expect(await active()).toBe(true);
+  });
+
+  it('the owner closes a project by hand, once', async () => {
+    const { json } = await createClient();
+    const first = await ctx.post(`/api/admin/projects/${json.projectId}/close`, {}, admin());
+    expect(first.status).toBe(200);
+    const row = (await pg.query<{ phase: string; closed_at: string | null }>(`select phase, closed_at from portal.projects where id = $1`, [json.projectId])).rows[0]!;
+    expect(row.phase).toBe('closed');
+    expect(row.closed_at).not.toBeNull();
+    const again = await ctx.post(`/api/admin/projects/${json.projectId}/close`, {}, admin());
+    expect(again.status).toBeGreaterThanOrEqual(400);
+    const page = await client(json.organizationId);
+    expect(page.activity.map((a: any) => a.event)).toContain('project_closed');
+  });
+
   it('will not reactivate someone who is already active', async () => {
     const { json } = await createClient();
     const lee = (await client(json.organizationId)).people[1];

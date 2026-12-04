@@ -607,6 +607,10 @@ export const crmContactRow = z.object({
   followUpOn: z.string().nullable(),
   lastActivityAt: z.string().nullable(),
   portalStage: portalStage.nullable(),
+  /** False while the client is archived (no portal access). */
+  active: z.boolean(),
+  /** Every email on the client (portal people and CRM contacts), for searching. */
+  emails: z.array(z.string()),
 });
 export const crmContactsResponse = z.object({ contacts: z.array(crmContactRow) });
 
