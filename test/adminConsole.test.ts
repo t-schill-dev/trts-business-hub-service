@@ -450,7 +450,7 @@ describe('people, approver and people limit', () => {
     expect(steps).toBeGreaterThan(0);
   });
 
-  it('adds, changes and removes a person on a record; the first is the main contact and a removal promotes the next', async () => {
+  it('adds, changes and removes a person on a record; removing the main contact promotes no one', async () => {
     const lead = await ctx.post('/api/admin/crm/leads', { organizationName: 'Pine Camp', contactName: 'Sam Cole' }, admin());
     expect(lead.status).toBe(201);
     const orgId = ((await lead.json()) as any).organizationId as string;
@@ -461,7 +461,7 @@ describe('people, approver and people limit', () => {
     expect((await ctx.post(`/api/admin/crm/contacts/${orgId}/people/${list[1]!.id}`, { name: 'Jo Lin-Park' }, admin())).status).toBe(200);
     expect((await ctx.post(`/api/admin/crm/contacts/${orgId}/people/${list[0]!.id}/remove`, {}, admin())).status).toBe(200);
     list = await rows();
-    expect(list.map((x) => [x.name, x.is_main])).toEqual([['Jo Lin-Park', true]]);
+    expect(list.map((x) => [x.name, x.is_main])).toEqual([['Jo Lin-Park', false]]);
     expect((await ctx.post(`/api/admin/crm/contacts/${orgId}/people/${list[0]!.id}/remove`, {}, admin())).status).toBe(200);
     expect((await ctx.post(`/api/admin/crm/contacts/${orgId}/people/${list[0]!.id}/remove`, {}, admin())).status).toBe(404);
   });

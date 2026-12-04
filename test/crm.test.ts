@@ -442,7 +442,7 @@ describe('CRM and portal as one record', () => {
       ctx.call(`/api/admin/crm/contacts/${org}/people${path}`, { method: 'POST', headers: { ...asStaff(OWNER), ...json }, body: JSON.stringify(payload) });
     const mains = async () => (await record(org)).contacts.filter((c: any) => c.isMain).map((c: any) => c.name);
     const listName = async () =>
-      ((await (await ctx.call('/api/admin/crm/contacts', { headers: asStaff(OWNER) })).json()) as any).contacts.find((x: any) => x.id === org).contactName;
+      ((await (await ctx.call('/api/admin/crm/contacts', { headers: asStaff(OWNER) })).json()) as any).contacts.find((x: any) => x.organizationId === org).contactName;
 
     expect((await people()({ name: 'Sam Added' })).status).toBe(200);
     expect(await mains()).toEqual(['Jordan P.']); // adding someone does not change it
