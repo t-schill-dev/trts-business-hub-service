@@ -113,6 +113,23 @@ export const authenticatorEnrollResponse = z.object({
   secret: z.string(),
 });
 
+/** GET /admin/security/authenticators */
+export const authenticatorListResponse = z.object({
+  authenticators: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      confirmed: z.boolean(),
+      createdAt: z.string(),
+      lastUsedAt: z.string().nullable(),
+    }),
+  ),
+});
+/** POST /admin/security/authenticators: the name shown in the list. */
+export const addAuthenticatorRequest = z.object({ name: z.string().trim().min(1).max(40) });
+/** POST /admin/security/authenticators/confirm */
+export const confirmAuthenticatorRequest = z.object({ factorId: z.string().min(1).max(100), code: totpCode });
+
 /** GET /me */
 export const meResponse = z.discriminatedUnion('role', [
   z.object({

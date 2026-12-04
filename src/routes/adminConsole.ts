@@ -38,9 +38,7 @@ const adminId = (c: Ctx) => c.get('admin')!.id;
 async function confirmAuthenticator(c: Ctx, code: string): Promise<boolean> {
   const { auth } = c.get('deps');
   const token = c.get('accessToken');
-  const factor = await auth.getVerifiedTotpFactor(token);
-  if (!factor) return false;
-  const tokens = await auth.verifyTotp(token, factor, code);
+  const tokens = await auth.verifyAnyTotp(token, code);
   if (!tokens) return false;
   setSessionCookies(c, tokens.accessToken, tokens.refreshToken);
   c.set('accessToken', tokens.accessToken);

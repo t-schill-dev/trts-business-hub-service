@@ -25,10 +25,25 @@ export interface AuthClient {
   signOutEverywhere(authUserId: string): Promise<void>;
   /** The user's confirmed authenticator factor, if they have set one up. */
   getVerifiedTotpFactor(accessToken: string): Promise<string | null>;
-  /** Start authenticator setup. Clears earlier unfinished setups first. */
-  enrollTotp(accessToken: string): Promise<TotpEnrollment>;
+  /** Start authenticator setup. Clears earlier unfinished setups first. The name is shown in the Security tab. */
+  enrollTotp(accessToken: string, name?: string): Promise<TotpEnrollment>;
+  /** Every authenticator the user has, confirmed ones first. */
+  listAuthenticators(accessToken: string): Promise<AuthenticatorInfo[]>;
+  /** Remove one authenticator. Supabase asks for an aal2 session when a confirmed one exists. */
+  removeAuthenticator(accessToken: string, factorId: string): Promise<boolean>;
+  /** Check a code against each confirmed authenticator; the one that matches wins. */
+  verifyAnyTotp(accessToken: string, code: string): Promise<AuthTokens | null>;
   /** Check an authenticator code. A correct code returns a new (aal2) session. */
   verifyTotp(accessToken: string, factorId: string, code: string): Promise<AuthTokens | null>;
+}
+
+export interface AuthenticatorInfo {
+  id: string;
+  name: string;
+  confirmed: boolean;
+  createdAt: string;
+  /** Supabase's last change to the factor; changes each time it is used to sign in. */
+  lastUsedAt: string | null;
 }
 
 export interface TotpEnrollment {
@@ -37,6 +52,13 @@ export interface TotpEnrollment {
   qrCode: string;
   /** Same secret as text, for typing into an authenticator app by hand. */
   secret: string;
+}
+
+/** Supabase refused because the user already has an authenticator with this name. */
+export class NameTakenError extends Error {
+  constructor() {
+    super('authenticator name taken');
+  }
 }
 
 export class SupabaseAuthClient implements AuthClient {
@@ -151,7 +173,7 @@ export class SupabaseAuthClient implements AuthClient {
     const res = await fetch(`${this.url}/auth/v1/user`, { headers: this.userHeaders(accessToken) });
     if (!res.ok) throw new Error(`read factors failed: ${res.status}`);
     const j = (await res.json()) as {
-      factors?: { id: string; factor_type: string; status: string }[];
+      factors?: { id: string; friendly_name?: string; factor_type: string; status: string; created_at?: string; updated_at?: string }[];
     };
     return (j.factors ?? []).filter((f) => f.factor_type === 'totp');
   }
@@ -161,7 +183,36 @@ export class SupabaseAuthClient implements AuthClient {
     return list.find((f) => f.status === 'verified')?.id ?? null;
   }
 
-  async enrollTotp(accessToken: string): Promise<TotpEnrollment> {
+  async listAuthenticators(accessToken: string): Promise<AuthenticatorInfo[]> {
+    const list = (await this.factors(accessToken)).filter((f) => f.status === 'verified');
+    return list
+      .map((f) => ({
+        id: f.id,
+        name: f.friendly_name ?? 'Authenticator',
+        confirmed: true,
+        createdAt: f.created_at ?? '',
+        lastUsedAt: f.updated_at && f.updated_at !== f.created_at ? f.updated_at : null,
+      }))
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+
+  async removeAuthenticator(accessToken: string, factorId: string) {
+    const res = await fetch(`${this.url}/auth/v1/factors/${encodeURIComponent(factorId)}`, {
+      method: 'DELETE',
+      headers: this.userHeaders(accessToken),
+    });
+    return res.ok;
+  }
+
+  async verifyAnyTotp(accessToken: string, code: string) {
+    for (const f of (await this.factors(accessToken)).filter((x) => x.status === 'verified')) {
+      const tokens = await this.verifyTotp(accessToken, f.id, code);
+      if (tokens) return tokens;
+    }
+    return null;
+  }
+
+  async enrollTotp(accessToken: string, name?: string): Promise<TotpEnrollment> {
     for (const f of (await this.factors(accessToken)).filter((x) => x.status !== 'verified')) {
       await fetch(`${this.url}/auth/v1/factors/${encodeURIComponent(f.id)}`, {
         method: 'DELETE',
@@ -173,10 +224,11 @@ export class SupabaseAuthClient implements AuthClient {
       headers: this.userHeaders(accessToken),
       body: JSON.stringify({
         factor_type: 'totp',
-        friendly_name: `admin-${Date.now()}`,
+        friendly_name: name ?? `admin-${Date.now()}`,
         issuer: this.totpIssuer,
       }),
     });
+    if (res.status === 422) throw new NameTakenError();
     if (!res.ok) throw new Error(`enroll failed: ${res.status}`);
     const j = (await res.json()) as { id: string; totp: { qr_code: string; secret: string } };
     const qr = j.totp.qr_code;
