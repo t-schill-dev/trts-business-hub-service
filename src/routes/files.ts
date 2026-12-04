@@ -68,6 +68,18 @@ async function complete(c: Ctx, who: Record<string, unknown>) {
   return send(c, api.okResponse, { ok: true });
 }
 
+/** Delete the stored object. The record is already marked removed, so a failure here is only logged. */
+async function removeStored(c: Ctx, key: string) {
+  const storage = storageOf(c);
+  if (!storage) return;
+  try {
+    await storage.remove(key);
+  } catch (e) {
+    console.error('file removed, but its stored object was not deleted', e instanceof Error ? e.message : 'unknown');
+  }
+}
+const r2Key = (r: { r2Key?: string }) => r.r2Key as string;
+
 async function download(c: Ctx, who: Record<string, unknown>) {
   const storage = storageOf(c);
   if (!storage) return unavailable(c);
@@ -107,6 +119,15 @@ client.get(
 );
 client.post('/files/:id/complete', handle((c) => complete(c, { personId: personId(c) })));
 client.get('/files/:id/download', handle((c) => download(c, { personId: personId(c) })));
+// A client removes a file of their own organization's "From you" folder. The stored object goes too.
+client.delete(
+  '/files/:id',
+  handle(async (c) => {
+    const { r2Key } = await c.get('deps').db.rpc<{ r2Key: string }>('client_remove_document', { personId: personId(c), documentId: pathId(c) });
+    await removeStored(c, r2Key);
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
 
 // ----------------------------------------------------------------- admin
 // The assistant can list, download and read the log; only the owner adds or removes.
@@ -154,7 +175,8 @@ admin.delete(
   requireOwner,
   handle(async (c) => {
     const db = c.get('deps').db;
-    await db.rpc('admin_remove_document', { adminId: adminId(c), documentId: pathId(c) });
+    const r = await db.rpc<{ r2Key?: string }>('admin_remove_document', { adminId: adminId(c), documentId: pathId(c) });
+    if (r?.r2Key) await removeStored(c, r2Key(r));
     return send(c, api.okResponse, { ok: true });
   }),
 );
