@@ -458,7 +458,7 @@ describe('people, approver and people limit', () => {
     const rows = async () => (await pg.query<{ id: string; name: string; email: string | null; is_main: boolean }>(`select id, name, email, is_main from portal.crm_contacts where organization_id = $1 order by created_at`, [orgId])).rows;
     let list = await rows();
     expect(list.map((x) => [x.name, x.email, x.is_main])).toEqual([['Sam Cole', null, true], ['Jo Lin', 'jo@pine.example', false]]);
-    expect((await ctx.post(`/api/admin/crm/contacts/${orgId}/people/${list[1]!.id}`, { name: 'Jo Lin-Park' }, admin())).status).toBe(200);
+    expect((await ctx.post(`/api/admin/crm/contacts/${orgId}/people/${list[1]!.id}`, { name: 'Jo Lin-Park', email: 'jo@pine.example' }, admin())).status).toBe(200);
     expect((await ctx.post(`/api/admin/crm/contacts/${orgId}/people/${list[0]!.id}/remove`, {}, admin())).status).toBe(200);
     list = await rows();
     expect(list.map((x) => [x.name, x.is_main])).toEqual([['Jo Lin-Park', false]]);

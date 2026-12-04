@@ -32,6 +32,7 @@ const STATUS: Record<string, 400 | 403 | 404 | 409> = {
   feed_invalid: 400,
   limit_below_active: 409,
   is_approver: 409,
+  portal_email: 409,
   already_staff: 409,
   step_not_open: 409,
   step_locked: 409,

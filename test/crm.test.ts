@@ -444,25 +444,49 @@ describe('CRM and portal as one record', () => {
     const listName = async () =>
       ((await (await ctx.call('/api/admin/crm/contacts', { headers: asStaff(OWNER) })).json()) as any).contacts.find((x: any) => x.organizationId === org).contactName;
 
-    expect((await people()({ name: 'Sam Added' })).status).toBe(200);
+    expect((await people()({ name: 'Sam Added', email: 'sam@camp.example' })).status).toBe(200);
     expect(await mains()).toEqual(['Jordan P.']); // adding someone does not change it
 
-    expect((await people()({ name: 'Riley Main', isMain: true })).status).toBe(200);
+    expect((await people()({ name: 'Riley Main', email: 'riley@camp.example', isMain: true })).status).toBe(200);
     expect(await mains()).toEqual(['Riley Main']); // one main: the tick moves it
 
     const riley = (await record(org)).contacts.find((c: any) => c.name === 'Riley Main');
     const sam = (await record(org)).contacts.find((c: any) => c.name === 'Sam Added');
-    await people(`/${sam.id}`)({ name: 'Sam Added', title: 'Director' }); // isMain left out: unchanged
+    await people(`/${sam.id}`)({ name: 'Sam Added', email: 'sam@camp.example', title: 'Director' }); // isMain left out: unchanged
     expect(await mains()).toEqual(['Riley Main']);
-    await people(`/${sam.id}`)({ name: 'Sam Added', isMain: true });
+    await people(`/${sam.id}`)({ name: 'Sam Added', email: 'sam@camp.example', isMain: true });
     expect(await mains()).toEqual(['Sam Added']);
-    await people(`/${sam.id}`)({ name: 'Sam Added', isMain: false });
+    await people(`/${sam.id}`)({ name: 'Sam Added', email: 'sam@camp.example', isMain: false });
     expect(await mains()).toEqual([]);
     expect(await listName()).toBeNull(); // the list does not guess one
 
-    await people(`/${riley.id}`)({ name: 'Riley Main', isMain: true });
+    await people(`/${riley.id}`)({ name: 'Riley Main', email: 'riley@camp.example', isMain: true });
     await people(`/${riley.id}/remove`)({});
     expect(await mains()).toEqual([]); // removing the main contact promotes no one
+  });
+
+  it('people: email is required, and either tab edits the same person', async () => {
+    const orgId = await invitedClient();
+    const post = (path: string, payload: unknown) =>
+      ctx.call(`/api/admin/crm/contacts/${orgId}${path}`, { method: 'POST', headers: { ...asStaff(OWNER), ...json }, body: JSON.stringify(payload) });
+    expect((await post('/people', { name: 'No Email' })).status).toBe(400);
+
+    // From the Client portal tab: rename Jordan and give a role and phone; the sales contact follows.
+    const portalPerson = (await pg.query<{ id: string }>(`select id from portal.people where organization_id = $1`, [orgId])).rows[0]!;
+    expect((await post(`/portal-people/${portalPerson.id}`, { name: 'Jordan Park', title: 'Director', phone: '555-0101', isMain: true })).status).toBe(200);
+    let r = await record(orgId);
+    expect(r.portal.people[0].name).toBe('Jordan Park');
+    const jordan = r.contacts.find((c: any) => c.email === 'jordan@camp.example');
+    expect(jordan).toMatchObject({ name: 'Jordan Park', title: 'Director', phone: '555-0101', isMain: true });
+    expect(r.contacts.filter((c: any) => c.isMain)).toHaveLength(1);
+
+    // From the Sales tab: a rename reaches the portal; the sign-in email cannot change here.
+    expect((await post(`/people/${jordan.id}`, { name: 'Jordan P. Park', email: 'jordan@camp.example' })).status).toBe(200);
+    r = await record(orgId);
+    expect(r.portal.people[0].name).toBe('Jordan P. Park');
+    const moved = await post(`/people/${jordan.id}`, { name: 'Jordan', email: 'other@camp.example' });
+    expect(moved.status).toBe(409);
+    expect(((await moved.json()) as any).error).toBe('portal_email');
   });
 
   it('a lead has no portal side; a client shows project progress, people and portal activity', async () => {
