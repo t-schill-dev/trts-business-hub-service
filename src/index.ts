@@ -12,8 +12,16 @@ import { ResendMailer } from './lib/mailer';
 // One verifier per Worker instance so the signing keys are cached.
 let verifier: ReturnType<typeof createTokenVerifier> | undefined;
 
+/** Names (never values) of the storage settings that are not set, for the logs. */
+function missingStorageSettings(env: Bindings): string[] {
+  const wanted = ['R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_ACCOUNT_ID', 'R2_FILES_BUCKET'] as const;
+  return wanted.filter((k) => !env[k]);
+}
+
 function getDeps(env: Bindings): Deps {
   const cfg = loadConfig(env);
+  const missing = missingStorageSettings(env);
+  if (missing.length) console.warn(`File storage is off: missing ${missing.join(', ')} (environment ${env.ENVIRONMENT})`);
   verifier ??= createTokenVerifier(cfg.supabaseUrl);
   return {
     auth: new SupabaseAuthClient(cfg.supabaseUrl, env.SUPABASE_ANON_KEY, env.SUPABASE_SERVICE_KEY, cfg.brandName),
