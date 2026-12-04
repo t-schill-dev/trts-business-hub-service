@@ -7,6 +7,7 @@ import { SupabaseAuthClient } from './lib/supabaseAuth';
 import { createTokenVerifier } from './lib/tokens';
 import { SupabaseRestDb } from './lib/db';
 import { R2Storage } from './lib/storage';
+import { runFileExpiry } from './lib/fileExpiry';
 import { ResendMailer } from './lib/mailer';
 
 // One verifier per Worker instance so the signing keys are cached.
@@ -21,7 +22,7 @@ function missingStorageSettings(env: Bindings): string[] {
 function getDeps(env: Bindings): Deps {
   const cfg = loadConfig(env);
   const missing = missingStorageSettings(env);
-  if (missing.length) console.warn(`File storage is off: missing ${missing.join(', ')} (environment ${env.ENVIRONMENT})`);
+  if (missing.length && env.ENVIRONMENT !== 'local') console.warn(`File storage is off: missing ${missing.join(', ')} (environment ${env.ENVIRONMENT})`);
   verifier ??= createTokenVerifier(cfg.supabaseUrl);
   return {
     auth: new SupabaseAuthClient(cfg.supabaseUrl, env.SUPABASE_ANON_KEY, env.SUPABASE_SERVICE_KEY, cfg.brandName),
@@ -49,6 +50,8 @@ export default {
   fetch: app.fetch,
   // Every few minutes: email staff about team messages left unread (wrangler.jsonc "triggers").
   scheduled(_event: ScheduledController, env: Bindings, ctx: ExecutionContext) {
-    ctx.waitUntil(runTeamAlerts(getDeps(env)));
+    const deps = getDeps(env);
+    ctx.waitUntil(runTeamAlerts(deps));
+    ctx.waitUntil(runFileExpiry(deps));
   },
 };
