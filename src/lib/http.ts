@@ -45,6 +45,11 @@ const STATUS: Record<string, 400 | 403 | 404 | 409> = {
   channel_exists: 409,
   final_exists: 409,
   already_approved: 409,
+  not_your_turn: 409,
+  deliverable_locked: 409,
+  has_rounds: 409,
+  file_in_use: 409,
+  link_not_allowed: 400,
 };
 
 /** Turn known refusals into clear answers; anything else is a 500 (logged without data). */
