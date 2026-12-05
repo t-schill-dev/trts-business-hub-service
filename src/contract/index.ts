@@ -871,6 +871,8 @@ export const crmClientStep = z.object({
   dueAt: z.string().nullable(),
   organizationId: z.string(),
   organizationName: z.string(),
+  /** What the owner has to do: add the link, list the documents needed, confirm it is done, or the owner's own step. */
+  reason: z.enum(['add_link', 'list_documents', 'confirm_done', 'owner_step']).default('owner_step'),
 });
 export const crmTodayResponse = z.object({
   tasks: z.array(crmTask),
