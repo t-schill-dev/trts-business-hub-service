@@ -19,6 +19,7 @@ import { fileRoutes } from './routes/files';
 import { actionRoutes } from './routes/actions';
 import { deliverableRoutes } from './routes/deliverables';
 import { invoiceRoutes } from './routes/invoices';
+import { requirementRoutes } from './routes/requirements';
 import { crmRoutes } from './routes/crm';
 import { teamRoutes } from './routes/team';
 import { documensoWebhookRoutes } from './routes/documenso';
@@ -87,6 +88,8 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
   protectedApi.route('/admin', deliverableRoutes.admin);
   protectedApi.route('/me', invoiceRoutes.client);
   protectedApi.route('/admin', invoiceRoutes.admin);
+  protectedApi.route('/me', requirementRoutes.client);
+  protectedApi.route('/admin', requirementRoutes.admin);
   protectedApi.route('/admin', adminRoutes);
   protectedApi.route('/admin', adminConsoleRoutes);
   protectedApi.route('/admin/crm', crmRoutes);
