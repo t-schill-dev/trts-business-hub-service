@@ -15,6 +15,7 @@ type List = { deliverables: unknown[] };
 const client = new Hono<AppEnv>();
 client.use('/deliverables', requireClient);
 client.use('/rounds/*', requireClient);
+client.use('/project-comments', requireClient);
 client.get(
   '/deliverables',
   handle(async (c) => {
@@ -29,6 +30,20 @@ client.post(
   handle(async (c) => {
     await c.get('deps').db.rpc('client_mark_round_viewed', { personId: personId(c), roundId: pathId(c), now: nowIso(c) });
     return send(c, api.okResponse, { ok: true });
+  }),
+);
+
+// The project conversation: questions that belong to no deliverable. Anyone on the client team writes.
+client.get(
+  '/project-comments',
+  handle(async (c) => send(c, api.projectCommentsResponse, await c.get('deps').db.rpc<unknown>('client_list_project_comments', { personId: personId(c) }))),
+);
+client.post(
+  '/project-comments',
+  handle(async (c) => {
+    const b = await body(c, api.addRoundCommentRequest);
+    const r = await c.get('deps').db.rpc<unknown>('client_add_project_comment', { personId: personId(c), body: b.body, now: nowIso(c) });
+    return send(c, api.projectCommentsResponse, r, 201);
   }),
 );
 
@@ -76,6 +91,7 @@ async function alertOwner(deps: AppEnv['Variables']['deps'], e: DecisionEvent, r
 
 const admin = new Hono<AppEnv>();
 admin.use('/rounds/*', requireAdmin, requireAal2);
+admin.use('/projects/:id/comments', requireAdmin, requireAal2);
 admin.use('/projects/:id/deliverables', requireAdmin, requireAal2);
 admin.use('/deliverables/*', requireAdmin, requireAal2);
 admin.get(
@@ -127,6 +143,19 @@ admin.post(
       adminId: adminId(c), deliverableId: pathId(c), documentId: b.documentId ?? null, linkUrl: b.linkUrl ?? null, note: b.note, now: nowIso(c),
     });
     return send(c, api.deliverablesResponse, { deliverables }, 201);
+  }),
+);
+admin.get(
+  '/projects/:id/comments',
+  handle(async (c) => send(c, api.projectCommentsResponse, await c.get('deps').db.rpc<unknown>('admin_list_project_comments', { adminId: adminId(c), projectId: pathId(c) }))),
+);
+admin.post(
+  '/projects/:id/comments',
+  requireOwner,
+  handle(async (c) => {
+    const b = await body(c, api.addRoundCommentRequest);
+    const r = await c.get('deps').db.rpc<unknown>('admin_add_project_comment', { adminId: adminId(c), projectId: pathId(c), body: b.body, now: nowIso(c) });
+    return send(c, api.projectCommentsResponse, r, 201);
   }),
 );
 admin.post(
