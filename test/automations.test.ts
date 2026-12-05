@@ -1,0 +1,429 @@
+import { PGlite } from '@electric-sql/pglite';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { evaluateRule, fillTemplate, firstNameOf, planRuns, type EventFacts, type RuleFacts } from '../src/lib/automationRules';
+import { runAutomations } from '../src/lib/automations';
+import { automationEmail, AUTOMATION_OPT_OUT } from '../src/lib/mailer';
+import { DbError } from '../src/lib/db';
+import { FakeMailer, setup } from './helpers';
+import { freshDatabase, PgDb } from './pgDb';
+
+// Automations (migration 0059): the pure rule check, then the whole flow on the real migrations in an in-memory Postgres.
+const OWNER = '00000000-0000-4000-8000-000000000001';
+const ASSISTANT = '00000000-0000-4000-8000-000000000002';
+const owner = 'owner@trts.example';
+const assistant = 'assistant@trts.example';
+const as = (email: string, aal = 'aal2') => ({ Cookie: `trts_session=tok:user-${email}:${aal}` });
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+
+/** A Tuesday at 10:00 US Eastern, at least 3 days from today (so every event time the database stamps with now() is earlier). */
+function tuesday10(): Date {
+  for (let i = 3; i < 12; i++) {
+    const d = new Date(Date.now() + i * DAY);
+    const ymd = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(d);
+    for (const hourUtc of [14, 15]) {
+      const t = new Date(`${ymd}T${hourUtc}:00:00Z`);
+      const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', hourCycle: 'h23' }).formatToParts(t);
+      const wd = parts.find((x) => x.type === 'weekday')!.value;
+      const hr = parts.find((x) => x.type === 'hour')!.value;
+      if (wd === 'Tue' && hr === '10') return t;
+    }
+  }
+  throw new Error('no Tuesday found');
+}
+const TUE = tuesday10();
+const at = (ms: number) => new Date(TUE.getTime() + ms);
+
+const rule = (over: Partial<RuleFacts> = {}): RuleFacts => ({
+  id: 'r1', trigger: 'proposal_sent', triggerStage: null, waitDays: 5, condLifecycle: null, condStage: null, condSource: null, condTag: null, action: 'send_email', ...over,
+});
+const event = (over: Partial<EventFacts> = {}, contact: Partial<EventFacts['contact']> = {}): EventFacts => ({
+  seq: 1, kind: 'proposal_sent', organizationId: 'o1', detail: {}, occurredAt: '2026-12-01T15:00:00.000Z',
+  contact: { lifecycle: 'lead', stage: 'proposal_sent', source: 'website_form', tags: ['Health'], blockedReason: null, ...contact }, ...over,
+});
+
+describe('evaluateRule (pure)', () => {
+  it('fires when the trigger matches, at the event time plus the wait', () => {
+    expect(evaluateRule(rule(), event())).toEqual({ fire: true, fireAt: '2026-12-06T15:00:00.000Z' });
+    expect(evaluateRule(rule({ waitDays: 0 }), event())).toEqual({ fire: true, fireAt: '2026-12-01T15:00:00.000Z' });
+  });
+  it('ignores an event of another kind, quietly', () => {
+    expect(evaluateRule(rule({ trigger: 'project_closed' }), event())).toEqual({ fire: false, reason: 'other_trigger', log: false });
+  });
+  it('a stage rule fires only for its stage', () => {
+    const r = rule({ trigger: 'lead_stage', triggerStage: 'contacted', waitDays: 0 });
+    expect(evaluateRule(r, event({ kind: 'lead_stage', detail: { stage: 'contacted' } })).fire).toBe(true);
+    expect(evaluateRule(r, event({ kind: 'lead_stage', detail: { stage: 'lost' } })).fire).toBe(false);
+  });
+  it('for a booked call the wait counts from the call itself', () => {
+    const r = rule({ trigger: 'call_booked', waitDays: 1 });
+    expect(evaluateRule(r, event({ kind: 'call_booked', detail: { startsAt: '2026-12-10T15:00:00.000Z' } }))).toEqual({ fire: true, fireAt: '2026-12-11T15:00:00.000Z' });
+  });
+  it('conditions: lifecycle, stage, source and tag all have to match (case does not matter)', () => {
+    expect(evaluateRule(rule({ condLifecycle: 'client' }), event()).fire).toBe(false);
+    expect(evaluateRule(rule({ condLifecycle: 'lead' }), event()).fire).toBe(true);
+    expect(evaluateRule(rule({ condStage: 'won' }), event()).fire).toBe(false);
+    expect(evaluateRule(rule({ condStage: 'proposal_sent' }), event()).fire).toBe(true);
+    expect(evaluateRule(rule({ condSource: 'Website_Form' }), event()).fire).toBe(true);
+    expect(evaluateRule(rule({ condSource: 'referral' }), event()).fire).toBe(false);
+    expect(evaluateRule(rule({ condTag: 'health' }), event()).fire).toBe(true);
+    expect(evaluateRule(rule({ condTag: 'Partner' }), event()).fire).toBe(false);
+    expect(evaluateRule(rule({ condLifecycle: 'lead', condTag: 'Health', condSource: 'website_form' }), event()).fire).toBe(true);
+  });
+  it('an email never fires for a blocked contact, and says why; a task or notice to the owner is not blocked', () => {
+    const blocked = event({}, { blockedReason: 'do_not_contact' });
+    expect(evaluateRule(rule(), blocked)).toEqual({ fire: false, reason: 'do_not_contact', log: true });
+    expect(evaluateRule(rule({ action: 'create_task' }), blocked).fire).toBe(true);
+    expect(evaluateRule(rule({ action: 'notify_owner' }), blocked).fire).toBe(true);
+    expect(evaluateRule(rule(), event({}, { blockedReason: 'not_opted_in' }))).toMatchObject({ fire: false, reason: 'not_opted_in' });
+  });
+  it('planRuns turns events and rules into queue items and run-log skips', () => {
+    const plan = planRuns([rule({ id: 'a' }), rule({ id: 'b', trigger: 'project_closed' })], [event({ seq: 1 }), event({ seq: 2 }, { blockedReason: 'do_not_contact' })]);
+    expect(plan.items).toEqual([{ ruleId: 'a', eventSeq: 1, fireAt: '2026-12-06T15:00:00.000Z' }]);
+    expect(plan.skipped).toEqual([{ ruleId: 'a', eventSeq: 2, reason: 'do_not_contact' }]);
+  });
+});
+
+describe('the email', () => {
+  const brand = { portalUrl: 'https://portal.example.test', brandName: 'Example Studio', ownerName: 'Robin Vale', ownerTitle: 'Founder', contactEmail: 'hello@studio.example' };
+  it('fills the template, escapes the HTML and always ends with the opt-out line', () => {
+    const m = automationEmail({ to: 'a@b.example', toName: 'Dana Reyes', organizationName: 'Harbor <b>Health</b>', subject: 'Hi {firstName}\nBcc: x', body: 'Hello {firstName},\n\nAbout {organization} {unknown}.\n\n{ownerName}', idempotencyKey: 'k' }, brand);
+    expect(m.subject).toBe('Hi Dana Bcc: x');
+    expect(m.text).toContain('About Harbor <b>Health</b> {unknown}.');
+    expect(m.text).toContain(AUTOMATION_OPT_OUT);
+    expect(m.html).toContain('Harbor &lt;b&gt;Health&lt;/b&gt;');
+    expect(m.html).not.toContain('<b>Health');
+    expect(m.html).toContain(AUTOMATION_OPT_OUT);
+    expect(m.text).toContain('Robin Vale');
+  });
+  it('helpers', () => {
+    expect(firstNameOf('  Dana Reyes ')).toBe('Dana');
+    expect(firstNameOf(null)).toBe('there');
+    expect(fillTemplate('{firstName}/{organization}/{ownerName}/{x}', { firstName: 'A', organization: 'B', ownerName: 'C' })).toBe('A/B/C/{x}');
+  });
+});
+
+let pg: PGlite;
+let db: PgDb;
+let ctx: ReturnType<typeof setup>;
+let mailer: FakeMailer;
+const deps = (when: Date, m: FakeMailer | null = mailer) => ({ ...ctx.deps, mailer: m, now: () => when });
+const json = async (res: Response) => (await res.json()) as any;
+const admin = as(owner);
+const asst = as(assistant);
+
+beforeEach(async () => {
+  pg = await freshDatabase();
+  db = new PgDb(pg);
+  await pg.query(`insert into portal.admins (id, email, role) values ($1, $2, 'owner'), ($3, $4, 'assistant')`, [OWNER, owner, ASSISTANT, assistant]);
+  mailer = new FakeMailer();
+  ctx = setup({ db, mailer });
+  ctx.directory.admins.push({ id: OWNER, authUserId: `user-${owner}`, email: owner, role: 'owner' }, { id: ASSISTANT, authUserId: `user-${assistant}`, email: assistant, role: 'assistant' });
+  ctx.auth.verifiedFactors.set(`user-${owner}`, 'f1');
+  ctx.auth.verifiedFactors.set(`user-${assistant}`, 'f2');
+});
+
+/** A lead (or client) with a main contact and one deal. */
+async function contact(name: string, over: { origin?: string | null; lifecycle?: string; tags?: string[]; source?: string } = {}) {
+  const org = (await pg.query<{ id: string }>(
+    `insert into portal.organizations (name, lifecycle, origin, tags, source) values ($1, $2, $3, $4, $5) returning id`,
+    [name, over.lifecycle ?? 'lead', over.origin === undefined ? 'inbound' : over.origin, over.tags ?? [], over.source ?? 'website_form'])).rows[0]!.id;
+  await pg.query(`insert into portal.crm_contacts (organization_id, name, email, is_main) values ($1, $2, $3, true)`, [org, `${name} Lead`, `${name.toLowerCase()}@example.test`]);
+  const deal = (await pg.query<{ id: string }>(`insert into portal.crm_deals (organization_id, title) values ($1, $2) returning id`, [org, name])).rows[0]!.id;
+  return { org, deal, email: `${name.toLowerCase()}@example.test` };
+}
+const book = (org: string, uid: string, starts: Date) =>
+  pg.query(`insert into portal.crm_bookings (uid, organization_id, title, starts_at, status) values ($1, $2, 'Discovery call', $3, 'booked')`, [uid, org, starts.toISOString()]);
+const overview = async (headers = admin) => json(await ctx.call('/api/admin/automations', { headers }));
+const rules = async () => (await overview()).rules as any[];
+const log = async () => (await overview()).log as any[];
+
+describe('the screen and who can change it', () => {
+  it('ships three starter templates and rules, all Off, and nothing is paused', async () => {
+    const o = await overview();
+    expect(o.paused).toBe(false);
+    expect(o.templates.map((t: any) => t.name)).toEqual(['Follow-up after a discovery call', 'Follow-up after a proposal is sent', 'Review request after a project closes']);
+    expect(o.rules.map((r: any) => [r.trigger, r.waitDays, r.action, r.enabled])).toEqual([['call_booked', 1, 'send_email', false], ['proposal_sent', 5, 'send_email', false], ['project_closed', 7, 'send_email', false]]);
+    for (const t of o.templates) expect(t.body).not.toMatch(/—|urgent|rejected|act now|limited time/i);
+  });
+
+  it('the owner builds a rule (it starts Off), switches it on, pauses everything and removes it', async () => {
+    const tpl = (await overview()).templates[0];
+    const made = await ctx.post('/api/admin/automations/rules', { name: 'Check in', trigger: 'lead_stage', triggerStage: 'contacted', waitDays: 3, condLifecycle: 'lead', condTag: 'Health', action: 'send_email', templateId: tpl.id }, admin);
+    expect(made.status).toBe(201);
+    const r = (await json(made)).rules.at(-1);
+    expect(r).toMatchObject({ name: 'Check in', enabled: false, triggerStage: 'contacted', waitDays: 3, condLifecycle: 'lead', condTag: 'Health', templateName: tpl.name });
+    expect((await json(await ctx.post(`/api/admin/automations/rules/${r.id}/enabled`, { enabled: true }, admin))).rules.at(-1).enabled).toBe(true);
+    expect((await json(await ctx.post('/api/admin/automations/paused', { paused: true }, admin))).paused).toBe(true);
+    expect((await ctx.call(`/api/admin/automations/rules/${r.id}`, { method: 'DELETE', headers: { ...admin, 'Content-Type': 'application/json' } })).status).toBe(200);
+    expect((await rules()).find((x) => x.id === r.id)).toBeUndefined();
+  });
+
+  it('refuses a rule that does not make sense: a stage without the stage trigger, an email with no template, a task with no title', async () => {
+    const tpl = (await overview()).templates[0];
+    expect((await ctx.post('/api/admin/automations/rules', { name: 'x', trigger: 'call_booked', triggerStage: 'won', action: 'notify_owner' }, admin)).status).toBe(400);
+    expect((await ctx.post('/api/admin/automations/rules', { name: 'x', trigger: 'lead_stage', action: 'notify_owner' }, admin)).status).toBe(400);
+    expect((await ctx.post('/api/admin/automations/rules', { name: 'x', trigger: 'call_booked', action: 'send_email' }, admin)).status).toBe(400);
+    expect((await ctx.post('/api/admin/automations/rules', { name: 'x', trigger: 'call_booked', action: 'create_task' }, admin)).status).toBe(400);
+    expect((await ctx.post('/api/admin/automations/rules', { name: 'x', trigger: 'call_booked', waitDays: 99, action: 'send_email', templateId: tpl.id }, admin)).status).toBe(400);
+  });
+
+  it('a template that a rule uses cannot be removed; an unused one can', async () => {
+    const o = await overview();
+    expect((await ctx.call(`/api/admin/automations/templates/${o.templates[0].id}`, { method: 'DELETE', headers: { ...admin, 'Content-Type': 'application/json' } })).status).toBe(409);
+    const made = await json(await ctx.post('/api/admin/automations/templates', { name: 'Mine', subject: 'Hello', body: 'Body' }, admin));
+    const mine = made.templates.find((t: any) => t.name === 'Mine');
+    expect((await json(await ctx.call(`/api/admin/automations/templates/${mine.id}`, { method: 'PUT', headers: { ...admin, 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Mine', subject: 'Hello again', body: 'Body' }) }))).templates.find((t: any) => t.name === 'Mine').subject).toBe('Hello again');
+    expect((await ctx.call(`/api/admin/automations/templates/${mine.id}`, { method: 'DELETE', headers: { ...admin, 'Content-Type': 'application/json' } })).status).toBe(200);
+  });
+
+  it('the assistant can look but not change anything; a signed-out visitor, a weak sign-in and a client get nothing', async () => {
+    const o = await overview();
+    expect((await ctx.call('/api/admin/automations', { headers: asst })).status).toBe(200);
+    const tpl = o.templates[0];
+    const rid = o.rules[0].id;
+    const writes: [string, string, unknown][] = [
+      ['POST', '/api/admin/automations/rules', { name: 'x', trigger: 'call_booked', action: 'send_email', templateId: tpl.id }],
+      ['PUT', `/api/admin/automations/rules/${rid}`, { name: 'x', trigger: 'call_booked', action: 'send_email', templateId: tpl.id }],
+      ['POST', `/api/admin/automations/rules/${rid}/enabled`, { enabled: true }],
+      ['DELETE', `/api/admin/automations/rules/${rid}`, undefined],
+      ['POST', '/api/admin/automations/paused', { paused: true }],
+      ['POST', '/api/admin/automations/templates', { name: 'x', subject: 'x', body: 'x' }],
+      ['PUT', `/api/admin/automations/templates/${tpl.id}`, { name: 'x', subject: 'x', body: 'x' }],
+      ['DELETE', `/api/admin/automations/templates/${tpl.id}`, undefined],
+      ['POST', `/api/admin/clients/${tpl.id}/do-not-contact`, { value: true }],
+    ];
+    for (const [method, url, b] of writes) {
+      const res = await ctx.call(url, { method, headers: { ...asst, 'Content-Type': 'application/json' }, body: b === undefined ? undefined : JSON.stringify(b) });
+      expect(res.status, `${method} ${url}`).toBe(403);
+    }
+    // the database refuses too, not only the route
+    for (const [fn, args] of [
+      ['admin_set_automation_enabled', { id: rid, enabled: true }], ['admin_set_automations_paused', { paused: true }],
+      ['admin_save_automation_template', { name: 'x', subject: 'x', body: 'x' }], ['admin_archive_automation_rule', { id: rid }],
+    ] as const) {
+      const e = await db.rpc(fn, { adminId: ASSISTANT, ...args }).then(() => null, (x) => x);
+      expect(e, fn).toBeInstanceOf(DbError);
+      expect((e as DbError).reason).toBe('not_owner');
+    }
+    expect((await ctx.call('/api/admin/automations')).status).toBe(401);
+    expect((await ctx.call('/api/admin/automations', { headers: as(owner, 'aal1') })).status).toBeGreaterThanOrEqual(401);
+    ctx.directory.people.push({ id: '00000000-0000-4000-8000-0000000000aa', organizationId: '00000000-0000-4000-8000-0000000000bb', authUserId: 'user-c', email: 'c@client.example', displayName: 'C' });
+    expect((await ctx.call('/api/admin/automations', { headers: as('c') })).status).toBe(403);
+    expect((await rules()).every((r) => r.enabled === false)).toBe(true);
+  });
+});
+
+async function turnOn(trigger: string, over: Record<string, unknown> = {}) {
+  const o = await overview();
+  const r = o.rules.find((x: any) => x.trigger === trigger);
+  if (Object.keys(over).length) {
+    await ctx.call(`/api/admin/automations/rules/${r.id}`, {
+      method: 'PUT', headers: { ...admin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: r.name, trigger: r.trigger, triggerStage: r.triggerStage, waitDays: r.waitDays, action: r.action, templateId: r.templateId, ...over }),
+    });
+  }
+  await ctx.post(`/api/admin/automations/rules/${r.id}/enabled`, { enabled: true }, admin);
+  return r.id as string;
+}
+
+describe('the flow', () => {
+  it('a booked call: the follow-up waits until the day after the call, goes once, and the log says so', async () => {
+    const harbor = await contact('Harbor');
+    await turnOn('call_booked');
+    await book(harbor.org, 'b1', at(2 * HOUR)); // the call is on Tuesday at noon Eastern
+    expect(await runAutomations(deps(TUE))).toBe(0); // queued, not due
+    expect(mailer.automations).toHaveLength(0);
+    expect(await runAutomations(deps(at(DAY - HOUR)))).toBe(0); // Wednesday 9:00: one hour short of a day after the call
+    expect(await runAutomations(deps(at(DAY + 2 * HOUR)))).toBe(1); // Wednesday noon
+    expect(mailer.automations).toHaveLength(1);
+    expect(mailer.automations[0]).toMatchObject({ to: harbor.email, toName: 'Harbor Lead', organizationName: 'Harbor', subject: 'Thank you for our conversation' });
+    expect(mailer.automations[0]!.idempotencyKey).toMatch(/^automation-/);
+    // again and again: still one
+    expect(await runAutomations(deps(at(DAY + 3 * HOUR)))).toBe(0);
+    expect(await runAutomations(deps(at(2 * DAY)))).toBe(0);
+    expect(mailer.automations).toHaveLength(1);
+    expect((await log()).filter((l) => l.result === 'sent')).toMatchObject([{ ruleName: 'Follow up after a discovery call', contact: 'Harbor', trigger: 'call_booked', action: 'send_email', reason: null }]);
+  });
+
+  it('one email per rule per contact, even when the call is rebooked, and two overlapping runs claim it once', async () => {
+    const harbor = await contact('Harbor');
+    await turnOn('call_booked', { waitDays: 0 });
+    await book(harbor.org, 'b1', at(-DAY));
+    await book(harbor.org, 'b2', at(-DAY + HOUR));
+    const noon = at(2 * HOUR);
+    const [a, b] = await Promise.all([runAutomations(deps(noon)), runAutomations(deps(noon))]);
+    expect(a + b).toBe(1);
+    expect(mailer.automations).toHaveLength(1);
+    expect(await runAutomations(deps(at(3 * HOUR)))).toBe(0);
+    expect((await pg.query(`select 1 from portal.automation_queue where state = 'done'`)).rows).toHaveLength(1);
+  });
+
+  it('a cancelled call sends nothing', async () => {
+    const harbor = await contact('Harbor');
+    await turnOn('call_booked', { waitDays: 0 });
+    await book(harbor.org, 'b1', at(-DAY));
+    await runAutomations(deps(at(-DAY - 3 * HOUR)));
+    await pg.query(`update portal.crm_bookings set status = 'cancelled' where uid = 'b1'`);
+    expect(await runAutomations(deps(at(2 * HOUR)))).toBe(0);
+    expect((await log()).find((l) => l.result === 'skipped')).toMatchObject({ reason: 'call_cancelled' });
+  });
+
+  it('never emails a contact marked do not contact (also when the mark comes after the rule matched), and logs the stop', async () => {
+    const harbor = await contact('Harbor');
+    const pine = await contact('Pine');
+    await turnOn('call_booked', { waitDays: 0 });
+    await book(harbor.org, 'b1', at(-DAY));
+    await book(pine.org, 'b2', at(-DAY));
+    await runAutomations(deps(at(-DAY - 3 * HOUR))); // both queued, not due yet
+    expect((await ctx.post(`/api/admin/clients/${harbor.org}/do-not-contact`, { value: true }, admin)).status).toBe(200);
+    expect(await runAutomations(deps(at(2 * HOUR)))).toBe(1);
+    expect(mailer.automations.map((m) => m.to)).toEqual([pine.email]);
+    expect((await log()).find((l) => l.contact === 'Harbor')).toMatchObject({ result: 'skipped', reason: 'do_not_contact' });
+    // marked before the event: stopped when matching
+    const lake = await contact('Lake');
+    await pg.query(`update portal.organizations set do_not_contact = true where id = $1`, [lake.org]);
+    await book(lake.org, 'b3', at(-DAY));
+    await runAutomations(deps(at(3 * HOUR)));
+    expect(mailer.automations).toHaveLength(1);
+    expect((await log()).find((l) => l.contact === 'Lake')).toMatchObject({ result: 'skipped', reason: 'do_not_contact' });
+  });
+
+  it('never emails a lead who has not reached out: an outbound lead gets nothing, a client or an inbound lead can', async () => {
+    const cold = await contact('Cold', { origin: 'outbound' });
+    const unknown = await contact('Unknown', { origin: null });
+    const asked = await contact('Asked', { origin: 'inbound' });
+    const client = await contact('Client', { lifecycle: 'client', origin: 'outbound' });
+    await turnOn('proposal_sent', { waitDays: 0 });
+    for (const c of [cold, unknown, asked, client]) await pg.query(`update portal.crm_deals set proposal_sent_at = now() where id = $1`, [c.deal]);
+    await runAutomations(deps(at(HOUR)));
+    expect(mailer.automations.map((m) => m.to).sort()).toEqual([asked.email, client.email].sort());
+    const skipped = (await log()).filter((l) => l.result === 'skipped');
+    expect(skipped.map((l) => [l.contact, l.reason]).sort()).toEqual([['Cold', 'not_opted_in'], ['Unknown', 'not_opted_in']]);
+  });
+
+  it('conditions narrow a rule: a tag rule fires only for contacts with the tag', async () => {
+    const tagged = await contact('Tagged', { tags: ['Health'] });
+    const plain = await contact('Plain');
+    await turnOn('proposal_sent', { waitDays: 0, condTag: 'health' });
+    for (const c of [tagged, plain]) await pg.query(`update portal.crm_deals set proposal_sent_at = now() where id = $1`, [c.deal]);
+    await runAutomations(deps(at(HOUR)));
+    expect(mailer.automations.map((m) => m.to)).toEqual([tagged.email]);
+  });
+
+  it('only inside 9:00 to 17:00 Eastern on weekdays; the work waits for the window and is then done', async () => {
+    const harbor = await contact('Harbor');
+    await turnOn('proposal_sent', { waitDays: 0 });
+    await pg.query(`update portal.crm_deals set proposal_sent_at = now() where id = $1`, [harbor.deal]);
+    expect(await runAutomations(deps(at(-2 * HOUR)))).toBe(0); // 8:00
+    expect(await runAutomations(deps(at(8 * HOUR)))).toBe(0); // 18:00
+    expect(await runAutomations(deps(at(5 * DAY)))).toBe(0); // Sunday 10:00
+    expect(mailer.automations).toHaveLength(0);
+    expect(await runAutomations(deps(at(HOUR)))).toBe(1); // Tuesday 11:00
+  });
+
+  it('pause stops everything, and what happened while paused is not replayed on resume; a rule that is off does nothing, even for queued work', async () => {
+    const harbor = await contact('Harbor');
+    const pine = await contact('Pine');
+    const rid = await turnOn('proposal_sent', { waitDays: 0 });
+    await ctx.post('/api/admin/automations/paused', { paused: true }, admin);
+    await pg.query(`update portal.crm_deals set proposal_sent_at = now() where id = $1`, [harbor.deal]);
+    expect(await runAutomations(deps(at(HOUR)))).toBe(0);
+    await ctx.post('/api/admin/automations/paused', { paused: false }, admin);
+    expect(await runAutomations(deps(at(2 * HOUR)))).toBe(0);
+    expect(mailer.automations).toHaveLength(0);
+    // an event after resume fires; then switching the rule off before it is sent stops it
+    await pg.query(`update portal.crm_deals set proposal_sent_at = now() where id = $1`, [pine.deal]);
+    await runAutomations(deps(at(-3 * HOUR))); // queued while outside the window
+    await ctx.post(`/api/admin/automations/rules/${rid}/enabled`, { enabled: false }, admin);
+    expect(await runAutomations(deps(at(3 * HOUR)))).toBe(0);
+    expect((await log()).find((l) => l.contact === 'Pine')).toMatchObject({ result: 'skipped', reason: 'rule_off' });
+  });
+
+  it('without a mailer (no RESEND_API_KEY) nothing is pulled and nothing is marked; it all goes out once the key is there', async () => {
+    const harbor = await contact('Harbor');
+    await turnOn('proposal_sent', { waitDays: 0 });
+    await pg.query(`update portal.crm_deals set proposal_sent_at = now() where id = $1`, [harbor.deal]);
+    expect(await runAutomations(deps(at(HOUR), null))).toBe(0);
+    expect((await pg.query(`select last_event_seq from portal.automation_settings`)).rows[0]).toEqual({ last_event_seq: 0 });
+    expect((await pg.query(`select 1 from portal.automation_queue`)).rows).toHaveLength(0);
+    expect(await runAutomations(deps(at(2 * HOUR)))).toBe(1);
+  });
+
+  it('a failed send is tried again, at most 3 times, and then written to the log as failed', async () => {
+    const harbor = await contact('Harbor');
+    await turnOn('proposal_sent', { waitDays: 0 });
+    await pg.query(`update portal.crm_deals set proposal_sent_at = now() where id = $1`, [harbor.deal]);
+    mailer.failFor.add(harbor.email);
+    for (let i = 0; i < 4; i++) await runAutomations(deps(at(HOUR + i * 20 * 60_000)));
+    expect(mailer.automations).toHaveLength(0);
+    expect((await pg.query(`select state, tries from portal.automation_queue`)).rows).toEqual([{ state: 'gave_up', tries: 3 }]);
+    expect((await log()).filter((l) => l.result === 'failed')).toHaveLength(1);
+  });
+
+  it('a task lands on Today and the owner is told, once each; the contact is not emailed', async () => {
+    const harbor = await contact('Harbor');
+    await Promise.resolve(ctx.post('/api/admin/automations/rules', { name: 'Call them', trigger: 'proposal_sent', waitDays: 0, action: 'create_task', taskTitle: 'Call {organization} about the proposal' }, admin)).then(async (r) => {
+      const made = (await json(r)).rules.at(-1);
+      await ctx.post(`/api/admin/automations/rules/${made.id}/enabled`, { enabled: true }, admin);
+    });
+    await Promise.resolve(ctx.post('/api/admin/automations/rules', { name: 'Tell me', trigger: 'proposal_sent', waitDays: 0, action: 'notify_owner' }, admin)).then(async (r) => {
+      const made = (await json(r)).rules.at(-1);
+      await ctx.post(`/api/admin/automations/rules/${made.id}/enabled`, { enabled: true }, admin);
+    });
+    await pg.query(`update portal.crm_deals set proposal_sent_at = now() where id = $1`, [harbor.deal]);
+    await runAutomations(deps(at(HOUR)));
+    await runAutomations(deps(at(2 * HOUR)));
+    expect((await pg.query(`select title, organization_id from portal.crm_tasks`)).rows).toEqual([{ title: 'Call Harbor about the proposal', organization_id: harbor.org }]);
+    const bell = (await pg.query<{ title: string }>(`select title from portal.notifications where event = 'automation'`)).rows;
+    expect(bell).toEqual([{ title: 'Automation: Tell me (Harbor)' }]);
+    expect(mailer.automations).toHaveLength(0);
+    expect((await log()).map((l) => l.result).sort()).toEqual(['owner_notified', 'task_created']);
+  });
+
+  it('events from the other triggers are recorded: stage, step, deliverable, project closed, invoices', async () => {
+    const harbor = await contact('Harbor');
+    await pg.query(`insert into portal.crm_deal_stage_history (deal_id, from_stage, to_stage) values ($1, 'to_contact', 'contacted')`, [harbor.deal]);
+    const kinds = async () => (await pg.query<{ kind: string }>(`select kind from portal.automation_events order by seq`)).rows.map((r) => r.kind);
+    expect(await kinds()).toEqual(['lead_stage']);
+    const o = (await pg.query<{ id: string }>(`insert into portal.organizations (name, people_limit) values ('Pine', 3) returning id`)).rows[0]!.id;
+    const approver = (await pg.query<{ id: string }>(`insert into portal.people (organization_id, email, display_name) values ($1, 'a@pine.example', 'A') returning id`, [o])).rows[0]!.id;
+    const project = (await pg.query<{ id: string }>(`insert into portal.projects (organization_id, name, approver_person_id) values ($1, 'Course', $2) returning id`, [o, approver])).rows[0]!.id;
+    await db.rpc('admin_move_to_project_phase', { adminId: OWNER, projectId: project });
+    const step = (await pg.query<{ id: string }>(`insert into portal.steps (project_id, type, for_whom, title, sort_order) values ($1, 'acknowledge', 'client_team', 'Read it', 900) returning id`, [project])).rows[0]!.id;
+    await pg.query(`update portal.steps set status = 'done', completed_by_admin = '${OWNER}', completed_at = now() where id = $1`, [step]);
+    await pg.query(`update portal.deliverables set status = 'approved', approved_at = now() where project_id = $1 and kind = 'design_document'`, [project]);
+    await pg.query(`update portal.projects set phase = 'closed' where id = $1`, [project]);
+    await pg.query(`insert into portal.invoices (organization_id, project_id, label, amount_cents, status, created_by_admin, sent_on) values ($1, $2, 'Deposit', 1000, 'sent', $3, current_date)`, [o, project, OWNER]);
+    await pg.query(`update portal.invoices set status = 'paid', paid_on = current_date where organization_id = $1`, [o]);
+    expect(await kinds()).toEqual(['lead_stage', 'step_done', 'deliverable_approved', 'project_closed', 'invoice_sent', 'invoice_paid']);
+  });
+});
+
+describe('two clients, and the log that cannot change', () => {
+  it('a rule fires only for the contact the event is about; the other contact gets no email, task or log row', async () => {
+    const harbor = await contact('Harbor');
+    const pine = await contact('Pine');
+    await turnOn('proposal_sent', { waitDays: 0 });
+    await pg.query(`update portal.crm_deals set proposal_sent_at = now() where id = $1`, [harbor.deal]);
+    await runAutomations(deps(at(HOUR)));
+    expect(mailer.automations.map((m) => m.to)).toEqual([harbor.email]);
+    expect((await log()).every((l) => l.organizationId === harbor.org)).toBe(true);
+    expect((await pg.query(`select 1 from portal.automation_queue where organization_id = $1`, [pine.org])).rows).toHaveLength(0);
+  });
+
+  it('the run log and the events can never be changed or deleted; the tables are closed to everyone but the service role', async () => {
+    const harbor = await contact('Harbor');
+    await turnOn('proposal_sent', { waitDays: 0 });
+    await pg.query(`update portal.crm_deals set proposal_sent_at = now() where id = $1`, [harbor.deal]);
+    await runAutomations(deps(at(HOUR)));
+    await expect(pg.query(`update portal.automation_log set reason = 'x'`)).rejects.toThrow(/append_only/);
+    await expect(pg.query(`update portal.automation_events set kind = 'step_done'`)).rejects.toThrow(/append_only/);
+    for (const t of ['automation_log', 'automation_events']) await expect(pg.query(`delete from portal.${t}`)).rejects.toThrow(/append_only/);
+    for (const t of ['automation_settings', 'automation_templates', 'automation_rules', 'automation_events', 'automation_queue', 'automation_log']) {
+      const r = await pg.query<{ relrowsecurity: boolean }>(`select relrowsecurity from pg_class where oid = ('portal.' || $1)::regclass`, [t]);
+      expect(r.rows[0]!.relrowsecurity, t).toBe(true);
+      expect((await pg.query(`select 1 from pg_policies where schemaname = 'portal' and tablename = $1`, [t])).rows, t).toHaveLength(0);
+    }
+  });
+});

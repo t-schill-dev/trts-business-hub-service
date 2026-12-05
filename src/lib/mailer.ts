@@ -1,5 +1,6 @@
 import { fill, type Values } from '../emails/fill';
-import { renderHtml, renderText, type EmailContent } from '../emails/layout';
+import { escapeHtml, EMAIL_THEME, renderHtml, renderText, type EmailContent } from '../emails/layout';
+import { fillTemplate, firstNameOf } from './automationRules';
 import { WELCOME_COPY } from '../emails/welcome.copy';
 import { TEAM_ALERT_COPY } from '../emails/teamAlert.copy';
 import { DECISION_ALERT_COPY } from '../emails/decisionAlert.copy';
@@ -72,7 +73,20 @@ export interface NoticeEmail {
   idempotencyKey: string;
 }
 
+/** An email from an automation rule: the owner's template, filled in. One per rule per contact. */
+export interface AutomationEmail {
+  to: string;
+  toName: string | null;
+  organizationName: string;
+  /** The template, with {firstName}, {organization} and {ownerName} still in it. */
+  subject: string;
+  body: string;
+  /** The queue row id: same key = Resend sends it once, even if the request is retried. */
+  idempotencyKey: string;
+}
+
 export interface Mailer {
+  sendAutomation(mail: AutomationEmail): Promise<void>;
   sendNotice(mail: NoticeEmail): Promise<void>;
   sendRecoveryNotice(mail: RecoveryNoticeEmail): Promise<void>;
   sendWelcome(mail: WelcomeEmail): Promise<void>;
@@ -193,6 +207,25 @@ export function noticeEmail(mail: NoticeEmail, brand: MailBranding) {
   return { subject: reminder ? fill(c.reminderSubject, values) : mail.title, text: renderText(content), html: renderHtml(content) };
 }
 
+/** The line every automation email ends with. Not editable in a template. */
+export const AUTOMATION_OPT_OUT = 'If you would prefer not to get emails like this, reply and tell me. I will stop right away.';
+
+/** Subject, plain text and HTML of an automation email. Every value is escaped; the opt-out line is always added. */
+export function automationEmail(mail: AutomationEmail, brand: MailBranding) {
+  const v = { firstName: firstNameOf(mail.toName), organization: mail.organizationName, ownerName: brand.ownerName };
+  const subject = fillTemplate(mail.subject, v).replace(/[\r\n]+/g, ' ').trim();
+  const body = fillTemplate(mail.body, v);
+  const text = `${body}\n\n--\n${AUTOMATION_OPT_OUT}\n`;
+  const t = EMAIL_THEME;
+  const paras = body.split(/\n{2,}/).map((x) => `<p style="margin:0 0 16px">${escapeHtml(x).replace(/\n/g, '<br>')}</p>`).join('\n');
+  const html = `<!doctype html><html lang="en"><body style="margin:0;padding:24px;background:${t.page};font-family:${t.font};color:${t.text};line-height:1.5">
+<div style="max-width:560px;margin:0 auto;background:${t.card};border-radius:8px;padding:32px">
+${paras}
+<p style="margin:24px 0 0;font-size:13px;color:${t.muted}">${escapeHtml(AUTOMATION_OPT_OUT)}</p>
+</div></body></html>`;
+  return { subject, text, html };
+}
+
 /** Subject, plain text and HTML of the recovery-code notice. Wording: src/emails/recoveryNotice.copy.ts. */
 export function recoveryNoticeEmail(brand: MailBranding) {
   const c = RECOVERY_NOTICE_COPY;
@@ -282,6 +315,20 @@ export class ResendMailer implements Mailer {
       body: JSON.stringify({ from: this.from, to: [mail.to], reply_to: this.brand.contactEmail, subject, text, html }),
     });
     if (!res.ok) throw new Error(`notice email failed: ${res.status}`);
+  }
+
+  async sendAutomation(mail: AutomationEmail) {
+    const { subject, text, html } = automationEmail(mail, this.brand);
+    const res = await fetch(RESEND_EMAILS_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.apiKey}`,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': mail.idempotencyKey,
+      },
+      body: JSON.stringify({ from: this.from, to: [mail.to], reply_to: this.brand.contactEmail, subject, text, html }),
+    });
+    if (!res.ok) throw new Error(`automation email failed: ${res.status}`);
   }
 
   async sendRecoveryNotice(mail: RecoveryNoticeEmail) {

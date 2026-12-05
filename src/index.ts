@@ -8,6 +8,7 @@ import { createTokenVerifier } from './lib/tokens';
 import { SupabaseRestDb } from './lib/db';
 import { R2Storage } from './lib/storage';
 import { runNotificationEmails, runReminders } from './lib/notifications';
+import { runAutomations } from './lib/automations';
 import { runFileExpiry } from './lib/fileExpiry';
 import { ResendMailer } from './lib/mailer';
 
@@ -56,5 +57,6 @@ export default {
     ctx.waitUntil(runFileExpiry(deps));
     ctx.waitUntil(runNotificationEmails(deps));
     ctx.waitUntil(runReminders(deps));
+    ctx.waitUntil(runAutomations(deps));
   },
 };
