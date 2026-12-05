@@ -1195,6 +1195,8 @@ export const decideRoundRequest = z.object({
 });
 /** POST /me/rounds/:id/comments and POST /admin/rounds/:id/comments (owner only). */
 export const addRoundCommentRequest = z.object({ body: requiredText(4000) });
+/** GET and POST /me/project-comments, GET and POST /admin/projects/:id/comments (POST owner only): the project conversation. */
+export const projectCommentsResponse = z.object({ comments: z.array(roundComment) });
 /** POST /admin/deliverables/:id/move (owner only). */
 export const moveDeliverableRequest = z.object({ direction: z.enum(['up', 'down']) });
 
