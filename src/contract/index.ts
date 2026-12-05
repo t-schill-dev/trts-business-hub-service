@@ -1295,6 +1295,25 @@ export const triageRequirementRequest = z.object({
   impactNote: z.string().trim().max(4000).optional(),
 });
 
+// ------------------------------------------------------------------- "This week" note (Phase 6c)
+/** One note. Newest first in the lists; the first is "This week". Never edited: a correction is a new note. */
+export const weeklyUpdateRecord = z.object({
+  id: z.string(),
+  summary: z.string(),
+  progress: z.string(),
+  nextMilestone: z.string(),
+  decisionsNeeded: z.string(),
+  publishedAt: z.string(),
+});
+export const weeklyUpdatesResponse = z.object({ updates: z.array(weeklyUpdateRecord) });
+/** POST /admin/projects/:id/weekly-updates (owner only). Only the summary is required. */
+export const publishWeeklyUpdateRequest = z.object({
+  summary: requiredText(2000),
+  progress: z.string().trim().max(2000).default(''),
+  nextMilestone: z.string().trim().max(2000).default(''),
+  decisionsNeeded: z.string().trim().max(2000).default(''),
+});
+
 // ------------------------------------------------------------------- files (Phase 4)
 export const fileFolder = z.enum(['from_client', 'from_owner', 'signed']);
 export const fileRecord = z.object({
