@@ -2,6 +2,7 @@ import { fill, type Values } from '../emails/fill';
 import { renderHtml, renderText, type EmailContent } from '../emails/layout';
 import { WELCOME_COPY } from '../emails/welcome.copy';
 import { TEAM_ALERT_COPY } from '../emails/teamAlert.copy';
+import { DECISION_ALERT_COPY } from '../emails/decisionAlert.copy';
 import { LEAD_ALERT_COPY } from '../emails/leadAlert.copy';
 import { RECOVERY_NOTICE_COPY } from '../emails/recoveryNotice.copy';
 
@@ -38,6 +39,17 @@ export interface LeadAlertEmail {
   idempotencyKey: string;
 }
 
+export interface DecisionAlertEmail {
+  to: string;
+  outcome: 'approved' | 'changes_requested';
+  organization: string;
+  title: string;
+  round: number;
+  organizationId: string;
+  /** Same key = Resend sends it once, even if the request is retried. */
+  idempotencyKey: string;
+}
+
 export interface RecoveryNoticeEmail {
   to: string;
   /** Same key = Resend sends it once, even if the request is retried. */
@@ -49,6 +61,7 @@ export interface Mailer {
   sendWelcome(mail: WelcomeEmail): Promise<void>;
   sendTeamAlert(mail: TeamAlertEmail): Promise<void>;
   sendLeadAlert(mail: LeadAlertEmail): Promise<void>;
+  sendDecisionAlert(mail: DecisionAlertEmail): Promise<void>;
 }
 
 /** The parts of the email that come from config (src/config.ts). */
@@ -122,6 +135,21 @@ export function leadAlertEmail(mail: LeadAlertEmail, brand: MailBranding) {
   return { subject: fill(mail.created ? c.subjectNew : c.subjectKnown, values), text: renderText(content), html: renderHtml(content) };
 }
 
+/** Subject, plain text and HTML of the decision alert. Wording: src/emails/decisionAlert.copy.ts. */
+export function decisionAlertEmail(mail: DecisionAlertEmail, brand: MailBranding) {
+  const values: Values = { organization: mail.organization, title: mail.title, round: String(mail.round), brandName: brand.brandName };
+  const c = DECISION_ALERT_COPY;
+  const approved = mail.outcome === 'approved';
+  const content: EmailContent = {
+    greeting: c.greeting,
+    intro: fill(approved ? c.introApproved : c.introChanges, values),
+    sections: [],
+    button: { label: c.button, url: `${brand.portalUrl.replace(/\/$/, '')}/admin/contacts/${encodeURIComponent(mail.organizationId)}` },
+    footer: fill(c.footer, values),
+  };
+  return { subject: fill(approved ? c.subjectApproved : c.subjectChanges, values), text: renderText(content), html: renderHtml(content) };
+}
+
 /** Subject, plain text and HTML of the recovery-code notice. Wording: src/emails/recoveryNotice.copy.ts. */
 export function recoveryNoticeEmail(brand: MailBranding) {
   const c = RECOVERY_NOTICE_COPY;
@@ -183,6 +211,20 @@ export class ResendMailer implements Mailer {
       body: JSON.stringify({ from: this.from, to: [mail.to], subject, text, html }),
     });
     if (!res.ok) throw new Error(`lead alert email failed: ${res.status}`);
+  }
+
+  async sendDecisionAlert(mail: DecisionAlertEmail) {
+    const { subject, text, html } = decisionAlertEmail(mail, this.brand);
+    const res = await fetch(RESEND_EMAILS_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.apiKey}`,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': mail.idempotencyKey,
+      },
+      body: JSON.stringify({ from: this.from, to: [mail.to], subject, text, html }),
+    });
+    if (!res.ok) throw new Error(`decision alert email failed: ${res.status}`);
   }
 
   async sendRecoveryNotice(mail: RecoveryNoticeEmail) {

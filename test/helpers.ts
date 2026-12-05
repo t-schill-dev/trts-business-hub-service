@@ -10,7 +10,7 @@ import type {
 import type { Bindings, Session } from '../src/env';
 import type { Db } from '../src/lib/db';
 import type { Storage } from '../src/lib/storage';
-import type { LeadAlertEmail, Mailer, TeamAlertEmail, WelcomeEmail } from '../src/lib/mailer';
+import type { DecisionAlertEmail, LeadAlertEmail, Mailer, TeamAlertEmail, WelcomeEmail } from '../src/lib/mailer';
 
 export class FakeDirectory implements Directory {
   people: PersonRecord[] = [];
@@ -187,6 +187,11 @@ export class FakeMailer implements Mailer {
   alerts: TeamAlertEmail[] = [];
   async sendTeamAlert(mail: TeamAlertEmail) {
     this.alerts.push(mail);
+  }
+  decisionAlerts: DecisionAlertEmail[] = [];
+  async sendDecisionAlert(mail: DecisionAlertEmail) {
+    if (this.failFor.has(mail.to)) throw new Error('resend down');
+    this.decisionAlerts.push(mail);
   }
   leadAlerts: LeadAlertEmail[] = [];
   async sendLeadAlert(mail: LeadAlertEmail) {

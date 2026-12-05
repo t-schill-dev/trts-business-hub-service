@@ -32,7 +32,50 @@ client.post(
   }),
 );
 
+// Comments on the open round: anyone on the client team.
+client.post(
+  '/rounds/:id/comments',
+  handle(async (c) => {
+    const b = await body(c, api.addRoundCommentRequest);
+    const r = await c.get('deps').db.rpc<unknown>('client_add_round_comment', { personId: personId(c), roundId: pathId(c), body: b.body, now: nowIso(c) });
+    return send(c, api.clientDeliverablesResponse, r, 201);
+  }),
+);
+
+// The named approver decides the open round. The owner gets one short email (who, what, outcome; never the comment).
+client.post(
+  '/rounds/:id/decision',
+  handle(async (c) => {
+    const b = await body(c, api.decideRoundRequest);
+    const deps = c.get('deps');
+    const { event, ...list } = await deps.db.rpc<{ event: DecisionEvent } & Record<string, unknown>>('client_decide_round', {
+      personId: personId(c), roundId: pathId(c), outcome: b.outcome, comment: b.comment, now: nowIso(c),
+    });
+    await alertOwner(deps, event, pathId(c));
+    return send(c, api.clientDeliverablesResponse, list);
+  }),
+);
+
+type DecisionEvent = { outcome: 'approved' | 'changes_requested'; title: string; round: number; organizationId: string; organizationName: string };
+/** Email the active owner account(s). A failed email never fails the decision. */
+async function alertOwner(deps: AppEnv['Variables']['deps'], e: DecisionEvent, roundId: string) {
+  if (!deps.mailer) return;
+  try {
+    const staff = await deps.db.rpc<{ email: string; role: string; active: boolean }[]>('staff_list', {});
+    for (const s of staff.filter((x) => x.active && x.role === 'owner')) {
+      await deps.mailer.sendDecisionAlert({
+        to: s.email, outcome: e.outcome, organization: e.organizationName, title: e.title, round: e.round, organizationId: e.organizationId,
+        idempotencyKey: `decision-${roundId}`,
+      });
+    }
+  } catch {
+    // Status only, never the address.
+    console.error('decision alert failed');
+  }
+}
+
 const admin = new Hono<AppEnv>();
+admin.use('/rounds/*', requireAdmin, requireAal2);
 admin.use('/projects/:id/deliverables', requireAdmin, requireAal2);
 admin.use('/deliverables/*', requireAdmin, requireAal2);
 admin.get(
@@ -83,6 +126,15 @@ admin.post(
     const deliverables = await c.get('deps').db.rpc<List['deliverables']>('admin_post_round', {
       adminId: adminId(c), deliverableId: pathId(c), documentId: b.documentId ?? null, linkUrl: b.linkUrl ?? null, note: b.note, now: nowIso(c),
     });
+    return send(c, api.deliverablesResponse, { deliverables }, 201);
+  }),
+);
+admin.post(
+  '/rounds/:id/comments',
+  requireOwner,
+  handle(async (c) => {
+    const b = await body(c, api.addRoundCommentRequest);
+    const deliverables = await c.get('deps').db.rpc<List['deliverables']>('admin_add_round_comment', { adminId: adminId(c), roundId: pathId(c), body: b.body, now: nowIso(c) });
     return send(c, api.deliverablesResponse, { deliverables }, 201);
   }),
 );

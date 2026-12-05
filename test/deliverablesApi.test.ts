@@ -1,6 +1,6 @@
 import { PGlite } from '@electric-sql/pglite';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { setup, testEnv } from './helpers';
+import { setup, testEnv, type FakeMailer } from './helpers';
 import { createApp } from '../src/app';
 import { freshDatabase, PgDb } from './pgDb';
 
@@ -201,4 +201,57 @@ describe('deliverables API', () => {
     // a module with no round can still be removed
     expect((await ctx.call(`/api/admin/deliverables/${mod.id}`, { method: 'DELETE', headers: { ...admin, 'Content-Type': 'application/json' } })).status).toBe(200);
   });
+
+  it('the approver decides over the API; changes need a comment; the owner is told once; the team can comment', async () => {
+    const h = await addClient('Harbor Health', harbor);
+    await startProject(h.projectId);
+    const design = (await list(h.projectId)).deliverables[0];
+    await ctx.post(`/api/admin/deliverables/${design.id}/rounds`, { documentId: await readyFile(h.organizationId) }, admin);
+    const roundId = (await json(await ctx.call('/api/me/deliverables', { headers: as('dana@harbor.example') }))).deliverables[0].rounds[0].id;
+    const dana = as('dana@harbor.example');
+    const lee = as('lee@harbor.example');
+    // the rest of the team reads and comments but cannot decide
+    expect((await json(await ctx.call('/api/me/deliverables', { headers: lee }))).isApprover).toBe(false);
+    expect((await ctx.post(`/api/me/rounds/${roundId}/decision`, { outcome: 'approved' }, lee)).status).toBe(403);
+    expect((await ctx.post(`/api/me/rounds/${roundId}/comments`, { body: 'Is the survey data in here?' }, lee)).status).toBe(201);
+    expect((await ctx.post(`/api/admin/rounds/${roundId}/comments`, { body: 'Yes, page 4.' }, asst)).status).toBe(403);
+    expect((await ctx.post(`/api/admin/rounds/${roundId}/comments`, { body: 'Yes, page 4.' }, admin)).status).toBe(201);
+    // changes need a comment
+    expect((await ctx.post(`/api/me/rounds/${roundId}/decision`, { outcome: 'changes_requested' }, dana)).status).toBe(400);
+    const res = await ctx.post(`/api/me/rounds/${roundId}/decision`, { outcome: 'changes_requested', comment: 'Add the nurse managers.' }, dana);
+    expect(res.status).toBe(200);
+    const after = await json(res);
+    expect(after.event).toBeUndefined();
+    expect(after.isApprover).toBe(true);
+    expect(after.deliverables[0]).toMatchObject({ state: 'waiting_owner' });
+    // the test clock is frozen, so the three comments share a timestamp: compare as a set
+    expect(after.deliverables[0].rounds[0].comments.map((c: any) => c.body).sort()).toEqual(['Add the nurse managers.', 'Is the survey data in here?', 'Yes, page 4.']);
+    // a second decision on the closed round is refused; so is commenting on it
+    expect((await ctx.post(`/api/me/rounds/${roundId}/decision`, { outcome: 'approved' }, dana)).status).toBe(409);
+    expect((await ctx.post(`/api/me/rounds/${roundId}/comments`, { body: 'late' }, lee)).status).toBe(409);
+    // the owner got one email: who and what, never the comment
+    const alerts = (ctx.deps.mailer as FakeMailer).decisionAlerts;
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatchObject({ to: owner, outcome: 'changes_requested', organization: 'Harbor Health', title: 'Design document', round: 1 });
+    expect(JSON.stringify(alerts)).not.toContain('nurse managers');
+    // another client cannot read or decide
+    const pine = await addClient('Pine Camp', [{ displayName: 'Sam Ortiz', email: 'sam@pine.example' }]);
+    void pine;
+    expect((await ctx.post(`/api/me/rounds/${roundId}/decision`, { outcome: 'approved' }, as('sam@pine.example'))).status).toBe(404);
+    expect((await ctx.post(`/api/me/rounds/${roundId}/comments`, { body: 'hi' }, as('sam@pine.example'))).status).toBe(404);
+  });
+
+  it('approval over the API opens the next deliverable', async () => {
+    const h = await addClient('Harbor Health', harbor);
+    await startProject(h.projectId);
+    await ctx.post(`/api/admin/projects/${h.projectId}/deliverables`, { title: 'Module 1' }, admin);
+    const design = (await list(h.projectId)).deliverables[0];
+    await ctx.post(`/api/admin/deliverables/${design.id}/rounds`, { documentId: await readyFile(h.organizationId) }, admin);
+    const dana = as('dana@harbor.example');
+    const roundId = (await json(await ctx.call('/api/me/deliverables', { headers: dana }))).deliverables[0].rounds[0].id;
+    const after = await json(await ctx.post(`/api/me/rounds/${roundId}/decision`, { outcome: 'approved' }, dana));
+    expect(after.deliverables.map((d: any) => d.state)).toEqual(['approved', 'waiting_owner']);
+    expect((ctx.deps.mailer as FakeMailer).decisionAlerts[0]).toMatchObject({ outcome: 'approved' });
+  });
 });
+

@@ -50,6 +50,9 @@ const STATUS: Record<string, 400 | 403 | 404 | 409> = {
   has_rounds: 409,
   file_in_use: 409,
   link_not_allowed: 400,
+  not_approver: 403,
+  round_closed: 409,
+  comment_required: 400,
 };
 
 /** Turn known refusals into clear answers; anything else is a 500 (logged without data). */
