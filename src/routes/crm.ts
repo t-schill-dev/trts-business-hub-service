@@ -71,6 +71,27 @@ crmRoutes.post(
   }),
 );
 
+// Contacts import (0061): check (dry run), import, list, undo. Owner only, except the list.
+crmRoutes.post(
+  '/imports',
+  requireOwner,
+  handle(async (c) => {
+    const b = await body(c, api.importContactsRequest);
+    const result = await c.get('deps').db.rpc('crm_import_contacts', { adminId: adminId(c), ...b });
+    return send(c, api.importContactsResponse, result, b.dryRun ? 200 : 201);
+  }),
+);
+crmRoutes.get(
+  '/imports',
+  handle(async (c) => send(c, api.importBatchesResponse, await c.get('deps').db.rpc('crm_list_imports', { now: nowIso(c) }))),
+);
+crmRoutes.post(
+  '/imports/:id/undo',
+  requireOwner,
+  handle(async (c) =>
+    send(c, api.undoImportResponse, await c.get('deps').db.rpc('crm_undo_import', { adminId: adminId(c), batchId: pathId(c), now: nowIso(c) }))),
+);
+
 crmRoutes.post(
   '/deals/:id/stage',
   requireOwner,
