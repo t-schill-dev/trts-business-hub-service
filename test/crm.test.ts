@@ -260,6 +260,7 @@ describe('who may do what', () => {
 describe('Invite to portal', () => {
   async function inviteBody(send: boolean, overrides: Record<string, unknown> = {}) {
     const t = (await (await ctx.call('/api/admin/templates/default', { headers: asStaff(OWNER) })).json()) as any;
+    t.items = t.items.filter((i: any) => !i.startsOff);
     return {
       organization: { name: 'Youth camp nonprofit', peopleLimit: 3 },
       project: { name: 'Staff training course' },
@@ -420,6 +421,7 @@ describe('CRM and portal as one record', () => {
   async function invitedClient(send = true) {
     const { body } = await addLead();
     const t = (await (await ctx.call('/api/admin/templates/default', { headers: asStaff(OWNER) })).json()) as any;
+    t.items = t.items.filter((i: any) => !i.startsOff);
     const r = await ctx.call(`/api/admin/crm/contacts/${body.organizationId}/invite`, {
       method: 'POST', headers: { ...asStaff(OWNER), ...json },
       body: JSON.stringify({

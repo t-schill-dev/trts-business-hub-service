@@ -1,6 +1,7 @@
 import { PGlite } from '@electric-sql/pglite';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { toCsv } from '../src/lib/csv';
+import { pdfText, tableToPdf, wrap } from '../src/lib/pdf';
 import { setup } from './helpers';
 import { freshDatabase, PgDb } from './pgDb';
 
@@ -85,5 +86,62 @@ describe('approval export', () => {
     expect((await ctx.call(url, { headers: as('ca', 'aal1') })).status).toBeGreaterThanOrEqual(401);
     expect((await ctx.call(`/api/admin/clients/00000000-0000-4000-8000-0000000000ff/approvals.csv`, { headers: as(owner) })).status).toBe(404);
     expect((await pg.query(`select 1 from portal.activity_log where event = 'approvals_exported'`)).rows).toHaveLength(0);
+  });
+
+  it('the owner downloads the same record as a PDF, it is logged, and another client is never in it', async () => {
+    const a = await seed('harbor');
+    const b = await seed('pine');
+    await db.rpc('client_decide_round', { personId: a.approver, roundId: a.round, outcome: 'approved', comment: 'Looks good (really) \\ thanks', now: '2026-12-03T15:00:00Z' });
+    await db.rpc('client_decide_round', { personId: b.approver, roundId: b.round, outcome: 'approved', comment: 'PINE-ONLY', now: '2026-12-03T15:00:00Z' });
+    const res = await ctx.call(`/api/admin/clients/${a.org}/approvals.pdf`, { headers: as(owner) });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('application/pdf');
+    expect(res.headers.get('content-disposition')).toContain('approvals.pdf');
+    const text = Buffer.from(await res.arrayBuffer()).toString('latin1');
+    expect(text.startsWith('%PDF-1.4')).toBe(true);
+    expect(text.trimEnd().endsWith('%%EOF')).toBe(true);
+    expect(text).toContain('Approval record');
+    expect(text).toContain('harbor-design-v1.pdf');
+    expect(text).toContain('Looks good');
+    expect(text).not.toContain('PINE-ONLY');
+    expect(text).not.toContain('pine-design');
+    // nothing that can run: no scripts, links, actions, forms or attachments
+    for (const bad of ['/JavaScript', '/JS', '/OpenAction', '/AA', '/Launch', '/URI', '/EmbeddedFile', '/AcroForm', '/Annots']) expect(text).not.toContain(bad);
+    const logged = (await pg.query<{ organization_id: string }>(`select organization_id from portal.activity_log where event = 'approvals_exported'`)).rows;
+    expect(logged).toEqual([{ organization_id: a.org }]);
+  });
+
+  it('the PDF is refused for the assistant, a signed-out visitor and a weak sign-in, and nothing is logged', async () => {
+    const a = await seed('harbor');
+    const url = `/api/admin/clients/${a.org}/approvals.pdf`;
+    expect((await ctx.call(url, { headers: as(assistant) })).status).toBe(403);
+    expect((await ctx.call(url)).status).toBe(401);
+    expect((await ctx.call(url, { headers: as(owner, 'aal1') })).status).toBeGreaterThanOrEqual(401);
+    expect((await pg.query(`select 1 from portal.activity_log where event = 'approvals_exported'`)).rows).toHaveLength(0);
+  });
+});
+
+describe('pdf writer', () => {
+  it('escapes brackets and backslashes, keeps Latin-1 and replaces the rest', () => {
+    expect(pdfText('a(b)c\\d')).toBe('a\\(b\\)c\\\\d');
+    expect(pdfText('=cmd|calc')).toBe('=cmd|calc');
+    expect(pdfText('caf\u00e9 \u2603')).toBe('caf\\351 ?');
+    expect(pdfText('line\nbreak')).toBe('line break');
+  });
+  it('a cell that tries to close the string and add an action stays plain text', () => {
+    const evil = ') Tj ET /S /JavaScript /JS (app.alert(1)';
+    const pdf = Buffer.from(tableToPdf({ title: 'T', header: ['A'], widths: [1], rows: [[evil]] })).toString('latin1');
+    // every text line in the content is exactly one well-formed string: unescaped brackets only at its two ends
+    const textLines = pdf.split('\n').filter((l: string) => l.startsWith('BT '));
+    expect(textLines.length).toBeGreaterThan(2);
+    for (const l of textLines) expect(l).toMatch(/^BT \/F[12] [\d.]+ Tf [\d.]+ [\d.]+ Td \((?:[^()\\]|\\.)*\) Tj ET$/);
+  });
+  it('wraps long text and starts a new page when the rows run out of room', () => {
+    expect(wrap('aaaa bbbb cccc', 9)).toEqual(['aaaa bbbb', 'cccc']);
+    expect(wrap('x'.repeat(25), 10)).toEqual(['xxxxxxxxxx', 'xxxxxxxxxx', 'xxxxx']);
+    const rows = Array.from({ length: 120 }, (_, i) => [`row ${i}`]);
+    const pdf = Buffer.from(tableToPdf({ title: 'T', header: ['A'], widths: [1], rows })).toString('latin1');
+    expect(pdf).toMatch(/\/Count (\d+)/);
+    expect(Number(/\/Count (\d+)/.exec(pdf)![1])).toBeGreaterThan(1);
   });
 });

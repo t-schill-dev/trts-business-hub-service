@@ -33,7 +33,7 @@ beforeEach(async () => {
 const json = async (res: Response) => (await res.json()) as any;
 
 async function addClient(name: string, contacts: { displayName: string; email: string }[]) {
-  const steps = (await json(await ctx.call('/api/admin/templates/default', { headers: admin }))).items;
+  const steps = (await json(await ctx.call('/api/admin/templates/default', { headers: admin }))).items.filter((i: any) => !i.startsOff);
   const res = await ctx.post(
     '/api/admin/clients',
     {
