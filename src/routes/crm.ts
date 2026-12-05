@@ -92,6 +92,32 @@ crmRoutes.post(
     send(c, api.undoImportResponse, await c.get('deps').db.rpc('crm_undo_import', { adminId: adminId(c), batchId: pathId(c), now: nowIso(c) }))),
 );
 
+// Pipeline intake and limits (0062): settings, add contacts to the board, quiet leads, batch stage move.
+crmRoutes.get(
+  '/pipeline-settings',
+  handle(async (c) => send(c, api.pipelineSettingsResponse, await c.get('deps').db.rpc('crm_pipeline_settings', {}))),
+);
+crmRoutes.post(
+  '/pipeline/add',
+  requireOwner,
+  handle(async (c) => {
+    const b = await body(c, api.addToPipelineRequest);
+    return send(c, api.addToPipelineResponse, await c.get('deps').db.rpc('crm_add_to_pipeline', { adminId: adminId(c), ...b, now: nowIso(c) }));
+  }),
+);
+crmRoutes.get(
+  '/quiet-leads',
+  handle(async (c) => send(c, api.quietLeadsResponse, { leads: await c.get('deps').db.rpc('crm_quiet_leads', { now: nowIso(c) }) })),
+);
+crmRoutes.post(
+  '/pipeline/move',
+  requireOwner,
+  handle(async (c) => {
+    const b = await body(c, api.moveStagesRequest);
+    return send(c, api.moveStagesResponse, await c.get('deps').db.rpc('crm_move_stages', { adminId: adminId(c), ...b, now: nowIso(c) }));
+  }),
+);
+
 crmRoutes.post(
   '/deals/:id/stage',
   requireOwner,
