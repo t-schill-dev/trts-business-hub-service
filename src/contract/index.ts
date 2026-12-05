@@ -623,6 +623,8 @@ export const createLeadRequest = z.object({
   tags: crmTags,
   /** "Create anyway": skip the duplicate warning. */
   force: z.boolean().optional(),
+  /** false = Contacts only, no deal on the board (default true, as before). */
+  addToPipeline: z.boolean().optional(),
 });
 export const duplicateMatch = z.object({
   organizationId: z.string(),
@@ -884,6 +886,36 @@ export const crmRecordResponse = z.object({
 export const moveStageRequest = z
   .object({ stage: z.enum(CRM_STAGES), lostReason: optionalText(500) })
   .refine((b) => b.stage !== 'lost' || !!b.lostReason, { message: 'Lost needs a reason', path: ['lostReason'] });
+/** Stages a deal can be added to from Contacts, or moved to in a batch (Won and Lost need a client or a reason). */
+export const PIPELINE_ENTRY_STAGES = ['to_contact', 'contacted', 'meeting_scheduled', 'in_conversation', 'nurture'] as const;
+export const pipelineSettingsResponse = z.object({
+  newLimit: z.number(), contactedLimit: z.number(), cardsPerColumn: z.number(), quietDays: z.number(),
+});
+/** POST /admin/crm/pipeline/add: tick contacts in Contacts, put them on the board. force = go past a column limit. */
+export const addToPipelineRequest = z.object({
+  organizationIds: z.array(z.string().uuid()).min(1).max(500),
+  stage: z.enum(PIPELINE_ENTRY_STAGES).default('to_contact'),
+  force: z.boolean().optional(),
+});
+export const addToPipelineResponse = z.object({
+  added: z.number(),
+  stage: z.enum(PIPELINE_ENTRY_STAGES),
+  skipped: z.array(z.object({ organizationId: z.string(), reason: z.enum(['not_found', 'not_a_lead', 'has_deal']) })),
+  /** Set when nothing was written because the column would pass its limit: ask once, then send force:true. */
+  needsConfirm: z.object({ current: z.number(), adding: z.number(), limit: z.number() }).nullable(),
+});
+export const quietLead = z.object({
+  dealId: z.string(), organizationId: z.string(), organizationName: z.string(),
+  stage: z.enum(CRM_STAGES), contactName: z.string().nullable(), lastActivityAt: z.string(), daysQuiet: z.number(),
+});
+export type QuietLead = z.output<typeof quietLead>;
+export const quietLeadsResponse = z.object({ leads: z.array(quietLead) });
+/** POST /admin/crm/pipeline/move: one stage for many deals (the quiet-leads "Move to Nurture"). */
+export const moveStagesRequest = z.object({
+  dealIds: z.array(z.string().uuid()).min(1).max(200),
+  stage: z.enum(PIPELINE_ENTRY_STAGES),
+});
+export const moveStagesResponse = z.object({ moved: z.number(), stage: z.enum(PIPELINE_ENTRY_STAGES) });
 /** POST /admin/crm/deals/:id/proposal-sent: true = owner says it was sent, false = undo. */
 export const proposalSentRequest = z.object({ sent: z.boolean() });
 export const proposalSentResponse = z.object({ proposalSentAt: z.string().nullable() });
