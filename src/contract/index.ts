@@ -1239,6 +1239,8 @@ export const clientInboxThreadResponse = z.object({
     }),
   ),
 });
+export type ClientInboxResponse = z.output<typeof clientInboxResponse>;
+export type ClientInboxThreadResponse = z.output<typeof clientInboxThreadResponse>;
 /** POST /admin/deliverables/:id/move (owner only). */
 export const moveDeliverableRequest = z.object({ direction: z.enum(['up', 'down']) });
 
