@@ -644,6 +644,18 @@ begin
 end;
 $$;
 
+-- Read the mark (the contact page shows it in words). Everyone on staff can read it.
+create function portal.admin_get_do_not_contact(p jsonb) returns jsonb
+language plpgsql
+stable
+set search_path = ''
+as $$
+begin
+  if not portal.is_active_admin((p ->> 'adminId')::uuid) then perform portal.err('forbidden'); end if;
+  return (select jsonb_build_object('doNotContact', o.do_not_contact) from portal.organizations o where o.id = (p ->> 'organizationId')::uuid);
+end;
+$$;
+
 -- ---------------------------------------------------------------- the starter templates (all Off)
 
 with t as (

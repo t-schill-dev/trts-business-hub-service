@@ -289,6 +289,17 @@ describe('the flow', () => {
     expect((await log()).find((l) => l.contact === 'Lake')).toMatchObject({ result: 'skipped', reason: 'do_not_contact' });
   });
 
+  it('everyone on staff can read the do-not-contact mark; only the owner sets it; an unknown contact is not found', async () => {
+    const harbor = await contact('Harbor');
+    const url = `/api/admin/clients/${harbor.org}/do-not-contact`;
+    expect(await json(await ctx.call(url, { headers: asst }))).toEqual({ doNotContact: false });
+    expect((await ctx.post(url, { value: true }, asst)).status).toBe(403);
+    expect(await json(await ctx.post(url, { value: true }, admin))).toEqual({ doNotContact: true });
+    expect(await json(await ctx.call(url, { headers: asst }))).toEqual({ doNotContact: true });
+    expect((await ctx.call('/api/admin/clients/00000000-0000-4000-8000-0000000000ff/do-not-contact', { headers: admin })).status).toBe(404);
+    expect((await pg.query(`select event from portal.activity_log where event like 'do_not_contact%'`)).rows).toEqual([{ event: 'do_not_contact_on' }]);
+  });
+
   it('never emails a lead who has not reached out: an outbound lead gets nothing, a client or an inbound lead can', async () => {
     const cold = await contact('Cold', { origin: 'outbound' });
     const unknown = await contact('Unknown', { origin: null });

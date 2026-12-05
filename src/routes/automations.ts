@@ -10,7 +10,7 @@ import * as api from '../contract';
 const admin = new Hono<AppEnv>();
 admin.use('/automations', requireAdmin, requireAal2);
 admin.use('/automations/*', requireAdmin, requireAal2);
-admin.use('/clients/:id/do-not-contact', requireAdmin, requireAal2, requireOwner);
+admin.use('/clients/:id/do-not-contact', requireAdmin, requireAal2);
 const rpc = (c: Ctx, name: string, args: Record<string, unknown> = {}) =>
   c.get('deps').db.rpc<unknown>(name, { adminId: c.get('admin')!.id, ...args, now: nowIso(c) });
 const screen = (c: Ctx, name: string, args: Record<string, unknown> = {}, status: 200 | 201 = 200) => async () => send(c, api.automationsResponse, await rpc(c, name, args), status);
@@ -24,8 +24,16 @@ admin.delete('/automations/rules/:id', requireOwner, handle(async (c) => screen(
 admin.post('/automations/templates', requireOwner, handle(async (c) => screen(c, 'admin_save_automation_template', await body(c, api.saveAutomationTemplateRequest), 201)()));
 admin.put('/automations/templates/:id', requireOwner, handle(async (c) => screen(c, 'admin_save_automation_template', { ...(await body(c, api.saveAutomationTemplateRequest)), id: pathId(c) })()));
 admin.delete('/automations/templates/:id', requireOwner, handle(async (c) => screen(c, 'admin_archive_automation_template', { id: pathId(c) })()));
+admin.get(
+  '/clients/:id/do-not-contact',
+  handle(async (c) => {
+    const r = await rpc(c, 'admin_get_do_not_contact', { organizationId: pathId(c) });
+    return r ? send(c, api.doNotContactResponse, r) : c.json({ error: 'not_found' }, 404);
+  }),
+);
 admin.post(
   '/clients/:id/do-not-contact',
+  requireOwner,
   handle(async (c) => send(c, api.doNotContactResponse, await rpc(c, 'admin_set_do_not_contact', { organizationId: pathId(c), value: (await body(c, api.setDoNotContactRequest)).value }))),
 );
 
