@@ -1,4 +1,4 @@
--- Requirements and change requests (Phase 6b). DRAFT until the owner approves; do not apply before then.
+-- Requirements and change requests (Phase 6b). Applied on UAT on 5 December 2026.
 -- The client adds what they want built (text, optional https links or files already in Files, optional
 -- deliverable). The owner triages: New, Small, In scope, Change request, Done. A change request gets a
 -- number per project (CR-1, CR-2) and the owner's impact note (extra time and price, free text). Only the

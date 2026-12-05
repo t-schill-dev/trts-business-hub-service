@@ -1,4 +1,4 @@
--- "This week" note (Phase 6c). DRAFT until the owner approves; do not apply before then.
+-- "This week" note (Phase 6c). Applied on UAT on 5 December 2026.
 -- The owner writes a short note for a project: summary, progress, next milestone, decisions needed.
 -- Never generated. Append-only: a correction is a new note. The client sees the newest on Home and the
 -- earlier ones in a list; only their own organization's project, and a project that has no note shows nothing.

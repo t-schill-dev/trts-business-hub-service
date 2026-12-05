@@ -1,4 +1,4 @@
--- Automations: simple WHEN / THEN rules (0059). DRAFT until the owner approves; do not apply before then.
+-- Automations: simple WHEN / THEN rules (0059). Applied on UAT on 5 December 2026.
 -- Apply after 0058. Adds seven tables (settings, templates, rules, events, queue, log), one column, triggers
 -- that record events, and the functions below. Replaces nothing; no existing row changes.
 --

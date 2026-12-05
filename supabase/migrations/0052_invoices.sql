@@ -1,4 +1,4 @@
--- Invoices (Phase 6a). DRAFT until the owner approves; do not apply before then.
+-- Invoices (Phase 6a). Applied on UAT on 5 December 2026.
 -- One table, plus the functions the Finance > Invoices list, the client page and the client's read-only
 -- view use. Replaces nothing; no existing row changes.
 --  - Amounts are whole cents with a currency code, US or Canadian dollars (owner, 5 December 2026).
