@@ -462,8 +462,9 @@ export const defaultStepsResponse = z.object({
       body: z.string(),
       link: z.string().nullable(),
       linkSlot: z.enum(LINK_SLOTS).nullable(),
-      reminderDaysBefore: z.number().int().nullable(),
-      startsOff: z.boolean(),
+      // Tolerant of a database that has not had 0058 applied yet (then: 2 days, not off).
+      reminderDaysBefore: z.number().int().nullable().default(2),
+      startsOff: z.boolean().default(false),
     }),
   ),
 });
