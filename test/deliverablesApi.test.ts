@@ -254,22 +254,46 @@ describe('deliverables API', () => {
     expect((ctx.deps.mailer as FakeMailer).decisionAlerts[0]).toMatchObject({ outcome: 'approved' });
   });
 
-  it('the project conversation: the client team and the owner write, the assistant reads, another client sees nothing', async () => {
+  it('the project conversation: the client team, the owner and the assistant write, another client sees nothing', async () => {
     const h = await addClient('Harbor Health', harbor);
     const pine = await addClient('Pine Camp', [{ displayName: 'Sam Ortiz', email: 'sam@pine.example' }]);
     const dana = as('dana@harbor.example');
     expect((await ctx.post('/api/me/project-comments', { body: '  ' }, dana)).status).toBe(400);
     expect((await ctx.post('/api/me/project-comments', { body: 'When is the kickoff?' }, dana)).status).toBe(201);
-    expect((await ctx.post(`/api/admin/projects/${h.projectId}/comments`, { body: 'Tuesday at 10.' }, asst)).status).toBe(403);
     const r = await ctx.post(`/api/admin/projects/${h.projectId}/comments`, { body: 'Tuesday at 10.' }, admin);
     expect(r.status).toBe(201);
     // the test clock is frozen, so both messages share a timestamp: compare as a set
     expect((await json(r)).comments.map((c: any) => c.body).sort()).toEqual(['Tuesday at 10.', 'When is the kickoff?']);
-    expect((await json(await ctx.call(`/api/admin/projects/${h.projectId}/comments`, { headers: asst }))).comments).toHaveLength(2);
-    expect((await json(await ctx.call('/api/me/project-comments', { headers: as('lee@harbor.example') }))).comments).toHaveLength(2);
+    // the assistant may reply too
+    expect((await ctx.post(`/api/admin/projects/${h.projectId}/comments`, { body: 'Bring the logo files.' }, asst)).status).toBe(201);
+    expect((await json(await ctx.call(`/api/admin/projects/${h.projectId}/comments`, { headers: asst }))).comments).toHaveLength(3);
+    expect((await json(await ctx.call('/api/me/project-comments', { headers: as('lee@harbor.example') }))).comments).toHaveLength(3);
     expect((await json(await ctx.call('/api/me/project-comments', { headers: as('sam@pine.example') }))).comments).toEqual([]);
     expect((await ctx.call('/api/me/project-comments', { headers: admin })).status).toBe(403);
     void pine;
   });
-});
 
+  it('the client inbox: client writing in every place shows up, unread is per staff member, and either can reply', async () => {
+    const h = await addClient('Harbor Health', harbor);
+    const pine = await addClient('Pine Camp', [{ displayName: 'Sam Ortiz', email: 'sam@pine.example' }]);
+    void pine;
+    const dana = as('dana@harbor.example');
+    expect((await json(await ctx.call('/api/admin/client-inbox', { headers: admin }))).clients).toEqual([]);
+    await ctx.post('/api/me/project-comments', { body: 'When is the kickoff?' }, dana);
+    const inbox = await json(await ctx.call('/api/admin/client-inbox', { headers: admin }));
+    expect(inbox.unreadTotal).toBe(1);
+    expect(inbox.clients).toHaveLength(1);
+    expect(inbox.clients[0]).toMatchObject({ organizationId: h.organizationId, name: 'Harbor Health', unread: 1, projectId: h.projectId });
+    expect(inbox.clients[0].last).toMatchObject({ area: 'message', body: 'When is the kickoff?', authorName: 'Dana Reyes' });
+    // the thread, then marking it read is each person's own
+    const thread = await json(await ctx.call(`/api/admin/client-inbox/${h.organizationId}`, { headers: asst }));
+    expect(thread.comments.map((c: any) => [c.area, c.fromClient])).toEqual([['message', true]]);
+    expect((await ctx.post(`/api/admin/client-inbox/${h.organizationId}/seen`, {}, admin)).status).toBe(200);
+    expect((await json(await ctx.call('/api/admin/client-inbox', { headers: admin }))).unreadTotal).toBe(0);
+    expect((await json(await ctx.call('/api/admin/client-inbox', { headers: asst }))).unreadTotal).toBe(1);
+    // the assistant replies; clients cannot reach the inbox; unknown client is 404
+    expect((await ctx.post(`/api/admin/projects/${h.projectId}/comments`, { body: 'Soon.' }, asst)).status).toBe(201);
+    expect((await ctx.call('/api/admin/client-inbox', { headers: dana })).status).toBeGreaterThanOrEqual(401);
+    expect((await ctx.call('/api/admin/client-inbox/00000000-0000-4000-8000-0000000000aa', { headers: admin })).status).toBe(404);
+  });
+});
