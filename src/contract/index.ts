@@ -1206,6 +1206,39 @@ export const decideRoundRequest = z.object({
 export const addRoundCommentRequest = z.object({ body: requiredText(4000) });
 /** GET and POST /me/project-comments, GET and POST /admin/projects/:id/comments (POST owner only): the project conversation. */
 export const projectCommentsResponse = z.object({ comments: z.array(roundComment) });
+// ------------------------------------------------------------------- client inbox (0060)
+const inboxArea = z.enum(['message', 'step', 'deliverable', 'requirement']);
+/** GET /admin/client-inbox: who wrote lately or has something unread, unread first. Counts are per staff member. */
+export const clientInboxResponse = z.object({
+  unreadTotal: z.coerce.number(),
+  clients: z.array(
+    z.object({
+      organizationId: z.string(),
+      name: z.string(),
+      unread: z.coerce.number(),
+      lastAt: z.string(),
+      projectId: z.string().nullable(),
+      last: z.object({ area: inboxArea, context: z.string().nullable(), body: z.string(), authorName: z.string().nullable() }).nullable(),
+    }),
+  ),
+});
+/** GET /admin/client-inbox/:organizationId: one client's conversation across all four places. */
+export const clientInboxThreadResponse = z.object({
+  organizationId: z.string(),
+  name: z.string(),
+  projectId: z.string().nullable(),
+  comments: z.array(
+    z.object({
+      id: z.string(),
+      area: inboxArea,
+      context: z.string().nullable(),
+      body: z.string(),
+      createdAt: z.string(),
+      fromClient: z.boolean(),
+      authorName: z.string().nullable(),
+    }),
+  ),
+});
 /** POST /admin/deliverables/:id/move (owner only). */
 export const moveDeliverableRequest = z.object({ direction: z.enum(['up', 'down']) });
 

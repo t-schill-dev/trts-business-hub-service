@@ -90,6 +90,8 @@ async function alertOwner(deps: AppEnv['Variables']['deps'], e: DecisionEvent, r
 }
 
 const admin = new Hono<AppEnv>();
+admin.use('/client-inbox', requireAdmin, requireAal2);
+admin.use('/client-inbox/*', requireAdmin, requireAal2);
 admin.use('/rounds/*', requireAdmin, requireAal2);
 admin.use('/projects/:id/comments', requireAdmin, requireAal2);
 admin.use('/projects/:id/deliverables', requireAdmin, requireAal2);
@@ -145,13 +147,29 @@ admin.post(
     return send(c, api.deliverablesResponse, { deliverables }, 201);
   }),
 );
+// The client inbox: everything clients wrote, in one list. Every active staff member reads it and marks their own
+// copy read; replying uses the project messages route above (owner or assistant).
+admin.get(
+  '/client-inbox',
+  handle(async (c) => send(c, api.clientInboxResponse, await c.get('deps').db.rpc<unknown>('admin_client_inbox', { adminId: adminId(c), now: nowIso(c) }))),
+);
+admin.get(
+  '/client-inbox/:id',
+  handle(async (c) => send(c, api.clientInboxThreadResponse, await c.get('deps').db.rpc<unknown>('admin_client_inbox_thread', { adminId: adminId(c), organizationId: pathId(c) }))),
+);
+admin.post(
+  '/client-inbox/:id/seen',
+  handle(async (c) => {
+    await c.get('deps').db.rpc('admin_client_inbox_seen', { adminId: adminId(c), organizationId: pathId(c), now: nowIso(c) });
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
 admin.get(
   '/projects/:id/comments',
   handle(async (c) => send(c, api.projectCommentsResponse, await c.get('deps').db.rpc<unknown>('admin_list_project_comments', { adminId: adminId(c), projectId: pathId(c) }))),
 );
 admin.post(
   '/projects/:id/comments',
-  requireOwner,
   handle(async (c) => {
     const b = await body(c, api.addRoundCommentRequest);
     const r = await c.get('deps').db.rpc<unknown>('admin_add_project_comment', { adminId: adminId(c), projectId: pathId(c), body: b.body, now: nowIso(c) });
