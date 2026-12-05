@@ -1357,6 +1357,21 @@ export const setReminderDaysRequest = z.object({
   days: z.number().int().min(1).max(14).nullable(),
 });
 
+// ------------------------------------------------------------------- approval export (R38)
+/** One line of the owner's approval record: an approval, a change request, or an activity log entry. */
+export const approvalExportRow = z.object({
+  section: z.enum(['Approval', 'Change request', 'Activity']),
+  when: z.string(),
+  who: z.string().nullable(),
+  what: z.string().nullable(),
+  round: z.number().int().nullable(),
+  result: z.string().nullable(),
+  /** The exact link or file name the approver was shown. */
+  shown: z.string().nullable(),
+  note: z.string().nullable(),
+});
+export const approvalExportResponse = z.object({ organizationName: z.string(), rows: z.array(approvalExportRow) });
+
 // ------------------------------------------------------------------- files (Phase 4)
 export const fileFolder = z.enum(['from_client', 'from_owner', 'signed']);
 export const fileRecord = z.object({
