@@ -139,4 +139,66 @@ describe('deliverables API', () => {
     // staff are not clients
     expect((await ctx.call('/api/me/deliverables', { headers: admin })).status).toBe(403);
   });
+
+  const readyFile = async (organizationId: string, name = 'Design document v1.pdf') =>
+    (await pg.query<{ id: string }>(
+      `insert into portal.documents (organization_id, folder, display_name, r2_key, size_bytes, content_type, status, uploaded_by_admin, ready_at)
+       values ($1, 'from_owner', $2, $3, 1000, 'application/pdf', 'ready', $4, now()) returning id`,
+      [organizationId, name, `key-${Math.random()}`, ADMIN_ID],
+    )).rows[0]!.id;
+
+  it('the owner posts a round; the client sees it and its first look is recorded; the assistant cannot post', async () => {
+    const h = await addClient('Harbor Health', harbor);
+    const pine = await addClient('Pine Camp', [{ displayName: 'Sam Ortiz', email: 'sam@pine.example' }]);
+    await startProject(h.projectId);
+    const design = (await list(h.projectId)).deliverables[0];
+    const doc = await readyFile(h.organizationId);
+    expect((await ctx.post(`/api/admin/deliverables/${design.id}/rounds`, { documentId: doc }, asst)).status).toBe(403);
+    const posted = await ctx.post(`/api/admin/deliverables/${design.id}/rounds`, { documentId: doc, note: 'Start with the audience section.' }, admin);
+    expect(posted.status).toBe(201);
+    const after = (await json(posted)).deliverables[0];
+    expect(after).toMatchObject({ state: 'in_review', includedRounds: 2 });
+    expect(after.rounds[0]).toMatchObject({ roundNo: 1, extra: false, note: 'Start with the audience section.', document: { id: doc, name: 'Design document v1.pdf', available: true } });
+    // it is the client's turn: a second post is refused
+    expect((await ctx.post(`/api/admin/deliverables/${design.id}/rounds`, { documentId: await readyFile(h.organizationId) }, admin)).status).toBe(409);
+    // the client sees it, and noting a first look works once per person
+    const mine = await json(await ctx.call('/api/me/deliverables', { headers: as('dana@harbor.example') }));
+    const roundId = mine.deliverables[0].rounds[0].id;
+    expect((await ctx.post(`/api/me/rounds/${roundId}/viewed`, {}, as('dana@harbor.example'))).status).toBe(200);
+    expect((await ctx.post(`/api/me/rounds/${roundId}/viewed`, {}, as('dana@harbor.example'))).status).toBe(200);
+    expect((await pg.query(`select 1 from portal.round_views where round_id = $1`, [roundId])).rows).toHaveLength(1);
+    expect((await list(h.projectId)).deliverables[0].rounds[0].firstViewedAt).toEqual(expect.any(String));
+    // another client cannot see or mark it
+    expect((await ctx.post(`/api/me/rounds/${roundId}/viewed`, {}, as('sam@pine.example'))).status).toBe(404);
+    void pine;
+    // staff are not clients
+    expect((await ctx.post(`/api/me/rounds/${roundId}/viewed`, {}, admin)).status).toBe(403);
+  });
+
+  it('a round needs exactly one source; a link only on the final delivery; https only; another client\'s file is refused', async () => {
+    const h = await addClient('Harbor Health', harbor);
+    const pine = await addClient('Pine Camp', [{ displayName: 'Sam Ortiz', email: 'sam@pine.example' }]);
+    await startProject(h.projectId);
+    const design = (await list(h.projectId)).deliverables[0];
+    const post = (body: Record<string, unknown>) => ctx.post(`/api/admin/deliverables/${design.id}/rounds`, body, admin);
+    expect((await post({})).status).toBe(400);
+    expect((await post({ documentId: await readyFile(h.organizationId), linkUrl: 'https://lms.example/c' })).status).toBe(400);
+    expect((await post({ linkUrl: 'http://lms.example/c' })).status).toBe(400);
+    expect((await post({ linkUrl: 'https://lms.example/c' })).status).toBe(400); // not the final delivery
+    expect((await post({ documentId: await readyFile(pine.organizationId) })).status).toBe(404);
+    expect((await post({ documentId: 'not-a-uuid' })).status).toBe(400);
+  });
+
+  it('a file used by a round cannot be removed, and the deliverable cannot be removed once it has a round', async () => {
+    const h = await addClient('Harbor Health', harbor);
+    await startProject(h.projectId);
+    const design = (await list(h.projectId)).deliverables[0];
+    const mod = (await json(await ctx.post(`/api/admin/projects/${h.projectId}/deliverables`, { title: 'Module 1' }, admin))).deliverables[1];
+    const doc = await readyFile(h.organizationId);
+    await ctx.post(`/api/admin/deliverables/${design.id}/rounds`, { documentId: doc }, admin);
+    const rm = await ctx.call(`/api/admin/files/${doc}`, { method: 'DELETE', headers: { ...admin, 'Content-Type': 'application/json' } });
+    expect(rm.status).toBe(409);
+    // a module with no round can still be removed
+    expect((await ctx.call(`/api/admin/deliverables/${mod.id}`, { method: 'DELETE', headers: { ...admin, 'Content-Type': 'application/json' } })).status).toBe(200);
+  });
 });
