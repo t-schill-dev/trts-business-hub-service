@@ -21,7 +21,7 @@ export interface EmailContent {
   footer: string;
 }
 
-const escapeHtml = (s: string) =>
+export const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
 
 /** Escaped body text, with the section's email address (if any) as a mailto link. */
