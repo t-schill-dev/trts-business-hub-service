@@ -53,6 +53,8 @@ const STATUS: Record<string, 400 | 403 | 404 | 409> = {
   not_approver: 403,
   round_closed: 409,
   comment_required: 400,
+  invoice_locked: 409,
+  invoice_needs_link: 400,
 };
 
 /** Turn known refusals into clear answers; anything else is a 500 (logged without data). */
