@@ -8,6 +8,12 @@ name: Backup restore drill
 # decrypted copy disappears with the job. The result is in the job summary.
 on:
   workflow_dispatch:
+    inputs:
+      source:
+        description: 'Where to take the newest backup from'
+        type: choice
+        options: [r2, artifact]
+        default: r2
 
 permissions:
   actions: read
@@ -30,13 +36,28 @@ jobs:
       - name: Download the newest nightly backup
         env:
           GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ inputs.source }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
         run: |
           set -euo pipefail
-          run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow nightly-backup.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
-          test -n "$run_id" || { echo "No successful nightly backup run found."; exit 1; }
-          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name portal-db-backup --dir backup
+          mkdir -p backup
+          if [ "$SOURCE" = "artifact" ]; then
+            run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow nightly-backup.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+            test -n "$run_id" || { echo "No successful nightly backup run found."; exit 1; }
+            gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name portal-db-backup --dir backup
+            echo "BACKUP_RUN=artifact of run $run_id" >> "$GITHUB_ENV"
+          else
+            test -n "$R2_ACCOUNT_ID" && test -n "$AWS_ACCESS_KEY_ID" && test -n "$AWS_SECRET_ACCESS_KEY" || { echo "Set the secrets R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY."; exit 1; }
+            ep="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
+            newest=$(aws s3 ls "s3://trts-portal-backup/" --endpoint-url "$ep" | awk '{print $4}' | grep '^backup-.*\.sql\.gpg$' | sort | tail -1)
+            test -n "$newest" || { echo "No backup found in the R2 bucket trts-portal-backup."; exit 1; }
+            aws s3 cp "s3://trts-portal-backup/$newest" "backup/$newest" --endpoint-url "$ep"
+            echo "BACKUP_RUN=R2 file $newest" >> "$GITHUB_ENV"
+          fi
           ls -l backup
-          echo "BACKUP_RUN=$run_id" >> "$GITHUB_ENV"
       - name: Decrypt and restore into the scratch database
         env:
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
@@ -63,7 +84,7 @@ jobs:
           tables=$(PGPASSWORD=scratch psql -h localhost -U postgres -Atc "select table_name from information_schema.tables where table_schema='portal' and table_type='BASE TABLE' order by 1")
           test -n "$tables" || { echo "The restore produced no portal tables."; exit 1; }
           {
-            echo "### Restore drill (backup from run $BACKUP_RUN)"
+            echo "### Restore drill (backup from $BACKUP_RUN)"
             echo
             echo "| Table | Restored | Live now | Check |"
             echo "|---|---:|---:|---|"
