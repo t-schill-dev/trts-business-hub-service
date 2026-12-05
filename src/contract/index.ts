@@ -908,6 +908,7 @@ export const quietLead = z.object({
   dealId: z.string(), organizationId: z.string(), organizationName: z.string(),
   stage: z.enum(CRM_STAGES), contactName: z.string().nullable(), lastActivityAt: z.string(), daysQuiet: z.number(),
 });
+export type QuietLead = z.output<typeof quietLead>;
 export const quietLeadsResponse = z.object({ leads: z.array(quietLead) });
 /** POST /admin/crm/pipeline/move: one stage for many deals (the quiet-leads "Move to Nurture"). */
 export const moveStagesRequest = z.object({
