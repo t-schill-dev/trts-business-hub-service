@@ -4,6 +4,7 @@ import { WELCOME_COPY } from '../emails/welcome.copy';
 import { TEAM_ALERT_COPY } from '../emails/teamAlert.copy';
 import { DECISION_ALERT_COPY } from '../emails/decisionAlert.copy';
 import { LEAD_ALERT_COPY } from '../emails/leadAlert.copy';
+import { NOTICE_COPY } from '../emails/notice.copy';
 import { RECOVERY_NOTICE_COPY } from '../emails/recoveryNotice.copy';
 
 // Welcome emails through Resend's API. The sign-in codes themselves are still
@@ -56,7 +57,23 @@ export interface RecoveryNoticeEmail {
   idempotencyKey: string;
 }
 
+/** An event email (bell event) or a reminder. Never carries comment text: the title is plain words. */
+export interface NoticeEmail {
+  to: string;
+  toName: string | null;
+  kind: 'client_event' | 'owner_event' | 'reminder';
+  title: string;
+  /** A path inside the portal ("/project"). */
+  link: string;
+  /** Reminders only: calendar dates (YYYY-MM-DD). */
+  sinceOn?: string;
+  dueOn?: string;
+  /** The row id: same key = Resend sends it once, even if the request is retried. */
+  idempotencyKey: string;
+}
+
 export interface Mailer {
+  sendNotice(mail: NoticeEmail): Promise<void>;
   sendRecoveryNotice(mail: RecoveryNoticeEmail): Promise<void>;
   sendWelcome(mail: WelcomeEmail): Promise<void>;
   sendTeamAlert(mail: TeamAlertEmail): Promise<void>;
@@ -150,6 +167,32 @@ export function decisionAlertEmail(mail: DecisionAlertEmail, brand: MailBranding
   return { subject: fill(approved ? c.subjectApproved : c.subjectChanges, values), text: renderText(content), html: renderHtml(content) };
 }
 
+/** "December 8, 2026" from a calendar date, without any time zone shift. */
+const longDate = (ymd: string) =>
+  new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${ymd.slice(0, 10)}T00:00:00Z`));
+
+/** Subject, plain text and HTML of an event email or reminder. Wording: src/emails/notice.copy.ts. */
+export function noticeEmail(mail: NoticeEmail, brand: MailBranding) {
+  const c = NOTICE_COPY;
+  const values: Values = {
+    title: mail.title,
+    brandName: brand.brandName,
+    since: mail.sinceOn ? longDate(mail.sinceOn) : '',
+    due: mail.dueOn ? longDate(mail.dueOn) : '',
+  };
+  const url = `${brand.portalUrl.replace(/\/$/, '')}${mail.link}`;
+  const reminder = mail.kind === 'reminder';
+  const owner = mail.kind === 'owner_event';
+  const content: EmailContent = {
+    greeting: reminder ? c.reminderGreeting : owner ? c.ownerGreeting : c.clientGreeting,
+    intro: fill(reminder ? c.reminderIntro : owner ? c.ownerIntro : c.clientIntro, values),
+    sections: [],
+    button: { label: reminder ? c.reminderButton : owner ? c.ownerButton : c.clientButton, url },
+    footer: fill(reminder ? c.reminderFooter : owner ? c.ownerFooter : c.clientFooter, values),
+  };
+  return { subject: reminder ? fill(c.reminderSubject, values) : mail.title, text: renderText(content), html: renderHtml(content) };
+}
+
 /** Subject, plain text and HTML of the recovery-code notice. Wording: src/emails/recoveryNotice.copy.ts. */
 export function recoveryNoticeEmail(brand: MailBranding) {
   const c = RECOVERY_NOTICE_COPY;
@@ -225,6 +268,20 @@ export class ResendMailer implements Mailer {
       body: JSON.stringify({ from: this.from, to: [mail.to], subject, text, html }),
     });
     if (!res.ok) throw new Error(`decision alert email failed: ${res.status}`);
+  }
+
+  async sendNotice(mail: NoticeEmail) {
+    const { subject, text, html } = noticeEmail(mail, this.brand);
+    const res = await fetch(RESEND_EMAILS_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.apiKey}`,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': mail.idempotencyKey,
+      },
+      body: JSON.stringify({ from: this.from, to: [mail.to], reply_to: this.brand.contactEmail, subject, text, html }),
+    });
+    if (!res.ok) throw new Error(`notice email failed: ${res.status}`);
   }
 
   async sendRecoveryNotice(mail: RecoveryNoticeEmail) {
