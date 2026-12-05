@@ -1200,6 +1200,52 @@ export const projectCommentsResponse = z.object({ comments: z.array(roundComment
 /** POST /admin/deliverables/:id/move (owner only). */
 export const moveDeliverableRequest = z.object({ direction: z.enum(['up', 'down']) });
 
+// ------------------------------------------------------------------- invoices (Phase 6a)
+/** US or Canadian dollars; amounts are whole cents and are never converted. */
+export const invoiceCurrency = z.enum(['USD', 'CAD']);
+export const invoiceStatus = z.enum(['draft', 'sent', 'paid']);
+const invoiceDocument = z.object({ id: z.string(), name: z.string() }).nullable();
+/** What the staff list and the client page read. */
+export const invoiceRecord = z.object({
+  id: z.string(),
+  organizationId: z.string(),
+  organizationName: z.string(),
+  projectId: z.string(),
+  projectName: z.string(),
+  deliverableId: z.string().nullable(),
+  deliverableTitle: z.string().nullable(),
+  label: z.string(),
+  amountCents: z.number().int(),
+  currency: invoiceCurrency,
+  status: invoiceStatus,
+  sentOn: isoDate.nullable(),
+  followUpOn: isoDate.nullable(),
+  paidOn: isoDate.nullable(),
+  link: z.string().nullable(),
+  document: invoiceDocument,
+  overdue: z.boolean(),
+  createdAt: z.string(),
+});
+export const invoicesResponse = z.object({ invoices: z.array(invoiceRecord) });
+/** What a client sees of an invoice: no follow-up date, no overdue flag, no other client details. */
+export const clientInvoiceRecord = invoiceRecord.omit({ organizationId: true, organizationName: true, projectId: true, followUpOn: true, overdue: true });
+export const clientInvoicesResponse = z.object({ invoices: z.array(clientInvoiceRecord) });
+const invoiceFields = {
+  label: requiredText(120),
+  amountCents: z.number().int().positive().max(100_000_000_000),
+  currency: invoiceCurrency.default('USD'),
+  deliverableId: z.string().uuid().nullish(),
+  documentId: z.string().uuid().nullish(),
+  link: z.string().trim().url().max(2000).startsWith('https://').nullish(),
+  followUpOn: isoDate.nullish(),
+};
+/** POST /admin/projects/:id/invoices (owner only): always starts as a draft. */
+export const addInvoiceRequest = z.object(invoiceFields);
+/** PATCH /admin/invoices/:id (owner only): a sent or paid invoice keeps its amount and currency. */
+export const updateInvoiceRequest = z.object(invoiceFields);
+/** POST /admin/invoices/:id/status (owner only). */
+export const setInvoiceStatusRequest = z.object({ status: z.enum(['sent', 'paid']) });
+
 // ------------------------------------------------------------------- files (Phase 4)
 export const fileFolder = z.enum(['from_client', 'from_owner', 'signed']);
 export const fileRecord = z.object({
