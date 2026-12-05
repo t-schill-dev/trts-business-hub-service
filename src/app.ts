@@ -20,6 +20,7 @@ import { actionRoutes } from './routes/actions';
 import { deliverableRoutes } from './routes/deliverables';
 import { invoiceRoutes } from './routes/invoices';
 import { requirementRoutes } from './routes/requirements';
+import { notificationRoutes } from './routes/notifications';
 import { weeklyUpdateRoutes } from './routes/weeklyUpdates';
 import { crmRoutes } from './routes/crm';
 import { teamRoutes } from './routes/team';
@@ -93,6 +94,8 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
   protectedApi.route('/admin', requirementRoutes.admin);
   protectedApi.route('/me', weeklyUpdateRoutes.client);
   protectedApi.route('/admin', weeklyUpdateRoutes.admin);
+  protectedApi.route('/me', notificationRoutes.client);
+  protectedApi.route('/admin', notificationRoutes.admin);
   protectedApi.route('/admin', adminRoutes);
   protectedApi.route('/admin', adminConsoleRoutes);
   protectedApi.route('/admin/crm', crmRoutes);

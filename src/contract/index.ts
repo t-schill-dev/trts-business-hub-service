@@ -1314,6 +1314,49 @@ export const publishWeeklyUpdateRequest = z.object({
   decisionsNeeded: z.string().trim().max(2000).default(''),
 });
 
+// ------------------------------------------------------------------- notifications and reminders (Phase 7)
+/** One line in the bell. The title is plain words and never holds comment text. */
+export const notificationRecord = z.object({
+  id: z.string(),
+  event: z.string(),
+  title: z.string(),
+  /** A path inside the portal, such as "/project". */
+  link: z.string(),
+  createdAt: z.string(),
+  read: z.boolean(),
+});
+export const notificationsResponse = z.object({ unread: z.number().int(), items: z.array(notificationRecord) });
+/** POST /me/notifications/read: one notification, or all of them when no id is given. */
+export const readNotificationsRequest = z.object({ notificationId: z.string().uuid().optional() });
+export const remindersSetting = z.object({ remindersOn: z.boolean() });
+export const setRemindersRequest = z.object({ on: z.boolean() });
+export const overdueItem = z.object({
+  kind: z.enum(['step', 'action', 'round']),
+  targetId: z.string(),
+  organizationId: z.string(),
+  organizationName: z.string(),
+  title: z.string(),
+  dueOn: z.string(),
+  businessDaysOverdue: z.number().int(),
+});
+/** The owner's list: 3 or more business days overdue, most overdue first. No email goes to the client. */
+export const overdueResponse = z.object({ items: z.array(overdueItem) });
+export const reminderKind = z.enum(['step', 'action', 'deliverable']);
+export const reminderSettingItem = z.object({
+  kind: reminderKind,
+  id: z.string(),
+  title: z.string(),
+  dueOn: z.string().nullable(),
+  /** Days before the due date; null means no reminder. */
+  days: z.number().int().nullable(),
+});
+export const reminderSettingsResponse = z.object({ items: z.array(reminderSettingItem) });
+export const setReminderDaysRequest = z.object({
+  kind: reminderKind,
+  targetId: z.string().uuid(),
+  days: z.number().int().min(1).max(14).nullable(),
+});
+
 // ------------------------------------------------------------------- files (Phase 4)
 export const fileFolder = z.enum(['from_client', 'from_owner', 'signed']);
 export const fileRecord = z.object({

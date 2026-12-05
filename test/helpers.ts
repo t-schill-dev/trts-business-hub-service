@@ -10,7 +10,7 @@ import type {
 import type { Bindings, Session } from '../src/env';
 import type { Db } from '../src/lib/db';
 import type { Storage } from '../src/lib/storage';
-import type { DecisionAlertEmail, LeadAlertEmail, Mailer, TeamAlertEmail, WelcomeEmail } from '../src/lib/mailer';
+import type { DecisionAlertEmail, LeadAlertEmail, Mailer, NoticeEmail, TeamAlertEmail, WelcomeEmail } from '../src/lib/mailer';
 
 export class FakeDirectory implements Directory {
   people: PersonRecord[] = [];
@@ -174,6 +174,11 @@ export const verifyToken = async (token: string): Promise<Session | null> => {
 };
 
 export class FakeMailer implements Mailer {
+  notices: NoticeEmail[] = [];
+  async sendNotice(mail: NoticeEmail) {
+    if (this.failFor.has(mail.to)) throw new Error('resend down');
+    this.notices.push(mail);
+  }
   recoveryNotices: { to: string }[] = [];
   async sendRecoveryNotice(mail: { to: string }) {
     this.recoveryNotices.push(mail);

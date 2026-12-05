@@ -7,6 +7,7 @@ import { SupabaseAuthClient } from './lib/supabaseAuth';
 import { createTokenVerifier } from './lib/tokens';
 import { SupabaseRestDb } from './lib/db';
 import { R2Storage } from './lib/storage';
+import { runNotificationEmails, runReminders } from './lib/notifications';
 import { runFileExpiry } from './lib/fileExpiry';
 import { ResendMailer } from './lib/mailer';
 
@@ -53,5 +54,7 @@ export default {
     const deps = getDeps(env);
     ctx.waitUntil(runTeamAlerts(deps));
     ctx.waitUntil(runFileExpiry(deps));
+    ctx.waitUntil(runNotificationEmails(deps));
+    ctx.waitUntil(runReminders(deps));
   },
 };
