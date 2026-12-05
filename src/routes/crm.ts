@@ -118,6 +118,19 @@ crmRoutes.post(
   }),
 );
 
+// Today's few (0065): up to 5 suggestions a day, added only by the owner's click.
+crmRoutes.get(
+  '/todays-few',
+  handle(async (c) => send(c, api.todaysFewResponse, await c.get('deps').db.rpc('crm_todays_few', { now: nowIso(c) }))),
+);
+crmRoutes.post(
+  '/todays-few/add',
+  requireOwner,
+  handle(async (c) => {
+    const b = await body(c, api.addTodaysFewRequest);
+    return send(c, api.addToPipelineResponse, await c.get('deps').db.rpc('crm_add_todays_few', { adminId: adminId(c), ...b, now: nowIso(c) }));
+  }),
+);
 crmRoutes.post(
   '/deals/:id/stage',
   requireOwner,
