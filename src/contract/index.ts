@@ -1110,6 +1110,48 @@ export const sendStepActionRequest = z.object({ documentId: z.string().uuid().op
 /** POST /admin/actions/:id/status (owner only): mark Done, cancel, or reopen. */
 export const setActionStatusRequest = z.object({ status: z.enum(['open', 'done', 'cancelled']) });
 
+// ------------------------------------------------------------ deliverables (Phase 5a)
+/** state is derived: locked = an earlier deliverable is not approved yet. */
+export const deliverableRecord = z.object({
+  id: z.string(),
+  kind: z.enum(['design_document', 'module']),
+  title: z.string(),
+  sortOrder: z.number(),
+  isFinal: z.boolean(),
+  reviewDays: z.number(),
+  approvedAt: z.string().nullable(),
+  state: z.enum(['locked', 'waiting_owner', 'in_review', 'approved']),
+});
+/** GET /admin/projects/:id/deliverables (staff). */
+export const adminDeliverablesResponse = z.object({
+  phase: z.enum(['onboarding', 'project', 'closed']),
+  deliverables: z.array(deliverableRecord),
+});
+/** Every write answers with the whole ordered list. */
+export const deliverablesResponse = z.object({ deliverables: z.array(deliverableRecord) });
+/** GET /me/deliverables (client): their own organization's current project only; empty during onboarding. */
+export const clientDeliverablesResponse = z.object({
+  phase: z.enum(['onboarding', 'project', 'closed']).nullable(),
+  projectName: z.string().nullable(),
+  deliverables: z.array(deliverableRecord),
+});
+/** POST /admin/projects/:id/deliverables (owner only). */
+export const addDeliverableRequest = z.object({
+  title: requiredText(200),
+  isFinal: z.boolean().optional(),
+  reviewDays: z.number().int().min(1).max(30).optional(),
+});
+/** PATCH /admin/deliverables/:id (owner only). */
+export const updateDeliverableRequest = z
+  .object({
+    title: requiredText(200).optional(),
+    isFinal: z.boolean().optional(),
+    reviewDays: z.number().int().min(1).max(30).optional(),
+  })
+  .refine((b) => Object.keys(b).length > 0, 'nothing to change');
+/** POST /admin/deliverables/:id/move (owner only). */
+export const moveDeliverableRequest = z.object({ direction: z.enum(['up', 'down']) });
+
 // ------------------------------------------------------------------- files (Phase 4)
 export const fileFolder = z.enum(['from_client', 'from_owner', 'signed']);
 export const fileRecord = z.object({
