@@ -575,10 +575,29 @@ describe('CRM and portal as one record', () => {
     const today = async () => (await (await ctx.call('/api/admin/crm/today', { headers: asStaff(OWNER) })).json()) as any;
     let t = await today();
     expect(t.clientSteps.map((x: any) => x.stepId)).toContain(step.id);
-    expect(t.clientSteps[0]).toMatchObject({ organizationName: 'Youth camp nonprofit' });
+    expect(t.clientSteps.find((x: any) => x.stepId === step.id)).toMatchObject({ organizationName: 'Youth camp nonprofit', reason: 'owner_step' });
     await pg.query(`update portal.organizations set archived_at = now(), lifecycle = 'past_client' where id = $1`, [orgId]);
     t = await today();
     expect(t.clientSteps).toEqual([]);
+  });
+
+  it('Today says what the owner has to do: add the link, list the documents, or confirm', async () => {
+    const orgId = await invitedClient(false);
+    const rows = (await pg.query<{ id: string; type: string }>(
+      `select s.id, s.type from portal.steps s join portal.projects p on p.id = s.project_id
+        where p.organization_id = $1 and s.status = 'open' and s.for_whom <> 'owner' and s.type in ('external_link', 'upload_request')`, [orgId])).rows;
+    const link = rows.find((r) => r.type === 'external_link')!;
+    const upload = rows.find((r) => r.type === 'upload_request')!;
+    await pg.query(`update portal.steps set unlocks_after_step_id = null where id = any($1::uuid[])`, [[link.id, upload.id]]);
+    await pg.query(`update portal.steps set link = null, client_opened_at = null where id = $1`, [link.id]);
+    const today = async () => (await (await ctx.call('/api/admin/crm/today', { headers: asStaff(OWNER) })).json()) as any;
+    const reason = async (id: string) => (await today()).clientSteps.find((x: any) => x.stepId === id)?.reason;
+    expect(await reason(link.id)).toBe('add_link');
+    expect(await reason(upload.id)).toBe('list_documents');
+    await pg.query(`update portal.steps set link = 'https://example.com/pay', client_opened_at = null where id = $1`, [link.id]);
+    expect(await reason(link.id)).toBeUndefined();
+    await pg.query(`update portal.steps set client_opened_at = now() where id = $1`, [link.id]);
+    expect(await reason(link.id)).toBe('confirm_done');
   });
 
   it('Preview client view returns Home and Getting started for one of the client\'s people', async () => {
