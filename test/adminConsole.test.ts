@@ -21,7 +21,8 @@ async function start(opts: { mailer?: FakeMailer | null } = {}) {
 
 async function defaultSteps() {
   const res = await ctx.call('/api/admin/templates/default', { headers: admin() });
-  return (((await res.json()) as any) as { items: unknown[] }).items;
+  // The wizard leaves out steps that start off (the optional intake form) unless the owner ticks them.
+  return (((await res.json()) as any) as { items: { startsOff?: boolean }[] }).items.filter((i) => !i.startsOff);
 }
 
 async function wizard(overrides: Record<string, unknown> = {}) {
@@ -542,6 +543,14 @@ describe('default onboarding steps', () => {
       'info', 'info', 'external_link', 'external_link', 'upload_request', 'acknowledge', 'external_link',
     ]);
     expect(items.filter((i) => i.linkSlot).map((i) => i.linkSlot)).toEqual(['agreement', 'deposit_invoice', 'kickoff']);
+  });
+
+  it('also holds the optional intake form step: a link step, off by default, reminder Off', async () => {
+    const res = await ctx.call('/api/admin/templates/default', { headers: admin() });
+    const all = ((await res.json()) as any).items as any[];
+    expect(all).toHaveLength(8);
+    expect(all.at(-1)).toMatchObject({ type: 'external_link', title: 'Intake form (optional)', link: null, startsOff: true, reminderDaysBefore: null });
+    expect(all.slice(0, 7).every((i) => !i.startsOff && i.reminderDaysBefore === 2)).toBe(true);
   });
 
   it('saves an edited list, used by the next client', async () => {

@@ -26,7 +26,7 @@ beforeEach(async () => {
 const json = async (res: Response) => (await res.json()) as any;
 
 async function defaultSteps() {
-  return (await json(await ctx.call('/api/admin/templates/default', { headers: admin }))).items;
+  return (await json(await ctx.call('/api/admin/templates/default', { headers: admin }))).items.filter((i: any) => !i.startsOff);
 }
 
 /** Add a client with the wizard, send the invitations, and let its people sign in. */

@@ -167,6 +167,10 @@ export const stepItem = z.object({
   body: optionalText(4000),
   link: httpsLink,
   linkSlot: z.enum(LINK_SLOTS).nullish().transform((s) => s ?? null),
+  /** Days before the due date to remind; null = Off; left out = 2 (the portal default). */
+  reminderDaysBefore: z.number().int().min(1).max(14).nullable().optional(),
+  /** Template only: the Add client wizard leaves this step out unless the owner ticks it. */
+  startsOff: z.boolean().optional(),
 });
 
 export const stepList = z.array(stepItem).min(1).max(MAX_STEPS);
@@ -458,6 +462,8 @@ export const defaultStepsResponse = z.object({
       body: z.string(),
       link: z.string().nullable(),
       linkSlot: z.enum(LINK_SLOTS).nullable(),
+      reminderDaysBefore: z.number().int().nullable(),
+      startsOff: z.boolean(),
     }),
   ),
 });
