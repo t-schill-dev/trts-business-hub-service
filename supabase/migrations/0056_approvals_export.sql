@@ -1,4 +1,4 @@
--- Approval record export (R38). DRAFT until the owner approves; do not apply before then.
+-- Approval record export (R38). Applied on UAT on 5 December 2026.
 -- One function for the owner's CSV: a client's approvals of deliverable rounds (who, what, when, round
 -- number, outcome, the exact link or file shown, the approver's note), the change requests with the
 -- impact note the approver saw, and the activity log. The export is itself written to the activity log.

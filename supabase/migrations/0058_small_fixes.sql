@@ -1,4 +1,4 @@
--- Small fixes (0058). DRAFT until the owner approves; do not apply before then. Apply after 0057.
+-- Small fixes (0058). Applied on UAT on 5 December 2026. Apply after 0057.
 --  1. The default step templates carry the reminder switch: a new step copies reminder_days_before from its
 --     template item (today every new step starts at 2). An optional step starts Off (null).
 --  2. A step template item can start off ("starts_off"): the Add client wizard leaves it out unless ticked.

@@ -1,4 +1,4 @@
--- Today's "Do next" says what the owner has to do on a client's step (Phase 5 follow-up). DRAFT until the owner approves.
+-- Today's "Do next" says what the owner has to do on a client's step (Phase 5 follow-up). Applied on UAT on 5 December 2026.
 -- A client step shows on Today when it is the owner's turn: the owner has not added the link, has not listed the
 -- documents needed, the step is the owner's own, or the client opened a link and the owner has to confirm it.
 -- Until now the row showed only the step's title ("Pay the deposit invoice"), so it read as the client's task.

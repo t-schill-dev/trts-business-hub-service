@@ -1,5 +1,5 @@
 -- Notifications, the bell, one email per event, and reminders (Phase 7).
--- DRAFT until the owner approves; do not apply before then. Apply after 0054.
+-- Applied on UAT on 5 December 2026. Apply after 0054.
 -- Adds four tables, three columns, triggers that write the notifications, and the functions below.
 -- Replaces nothing; no existing row changes (the three new columns default to "2 days before").
 --  - notifications: one row per person and event. The bell (clients) reads them; the Worker emails the
