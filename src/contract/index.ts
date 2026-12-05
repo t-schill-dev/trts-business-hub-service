@@ -639,6 +639,74 @@ export const createLeadResponse = z.object({
 });
 
 /**
+ * Contacts import (0061). The browser reads the CSV and maps its columns to these fields; the database checks
+ * every row again and answers row by row, so a bad cell is reported, not refused for the whole file.
+ * Email is optional. A row with no stage stays in Contacts and never reaches the Pipeline.
+ */
+export const IMPORT_STAGES = ['to_contact', 'contacted', 'meeting_scheduled', 'in_conversation', 'proposal_sent', 'won', 'nurture', 'lost', 'past_client'] as const;
+const importCell = (max: number) => z.string().max(max).optional();
+export const importRow = z.object({
+  line: z.number().int().min(1).max(100000),
+  organization: importCell(400),
+  contactName: importCell(400),
+  email: importCell(400),
+  title: importCell(400),
+  phone: importCell(200),
+  source: importCell(200),
+  origin: importCell(40),
+  tags: z.array(z.string().max(200)).max(50).optional(),
+  note: importCell(6000),
+  stage: importCell(60),
+  need: importCell(2000),
+  nextStep: importCell(600),
+  followUpOn: importCell(40),
+  valueEstimate: importCell(40),
+  doNotContact: importCell(10),
+  lastContacted: importCell(40),
+});
+/** POST /admin/crm/imports. dryRun defaults to true: nothing is written unless the owner presses Import. */
+export const importContactsRequest = z.object({
+  fileName: z.string().trim().min(1).max(200),
+  dryRun: z.boolean().default(true),
+  rows: z.array(importRow).min(1).max(2000),
+});
+export const IMPORT_PROBLEMS = ['no_name', 'too_long', 'too_many_tags', 'bad_email', 'bad_date', 'bad_stage', 'bad_number', 'bad_origin'] as const;
+export const IMPORT_WARNINGS = ['stage_from_first_row', 'no_stage_no_deal', 'possible_duplicate', 'same_person_twice'] as const;
+export const importContactsResponse = z.object({
+  batchId: z.string().nullable(),
+  dryRun: z.boolean(),
+  summary: z.object({
+    rows: z.number(), add: z.number(), duplicate: z.number(), problem: z.number(),
+    organizations: z.number(), contacts: z.number(), deals: z.number(),
+  }),
+  rows: z.array(z.object({
+    line: z.number(),
+    status: z.enum(['add', 'duplicate', 'problem']),
+    problems: z.array(z.enum(IMPORT_PROBLEMS)),
+    warnings: z.array(z.enum(IMPORT_WARNINGS)),
+    match: z.object({ organizationId: z.string(), name: z.string(), reasons: z.array(z.enum(['same_email', 'same_name', 'same_domain'])) }).nullable(),
+  })),
+});
+export const importBatch = z.object({
+  id: z.string(),
+  fileName: z.string(),
+  createdAt: z.string(),
+  rowsTotal: z.number(),
+  organizationsAdded: z.number(),
+  contactsAdded: z.number(),
+  dealsAdded: z.number(),
+  rowsSkipped: z.number(),
+  undoneAt: z.string().nullable(),
+  organizationsRemoved: z.number().nullable(),
+  canUndo: z.boolean(),
+});
+export const importBatchesResponse = z.array(importBatch);
+export const undoImportResponse = z.object({
+  removed: z.number(),
+  kept: z.array(z.object({ organizationId: z.string(), name: z.string() })),
+});
+
+/**
  * What the client sees in their portal right now, shown on the hub's sales side
  * (pipeline cards and the contacts list). Same rows as the client list, so the
  * hub and the portal can never disagree. Null for a lead (no portal yet).
