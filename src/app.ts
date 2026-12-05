@@ -22,6 +22,7 @@ import { invoiceRoutes } from './routes/invoices';
 import { requirementRoutes } from './routes/requirements';
 import { automationRoutes } from './routes/automations';
 import { approvalsExportRoutes } from './routes/approvalsExport';
+import { reportRoutes } from './routes/reports';
 import { notificationRoutes } from './routes/notifications';
 import { weeklyUpdateRoutes } from './routes/weeklyUpdates';
 import { crmRoutes } from './routes/crm';
@@ -99,6 +100,7 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
   protectedApi.route('/me', notificationRoutes.client);
   protectedApi.route('/admin', notificationRoutes.admin);
   protectedApi.route('/admin', approvalsExportRoutes.admin);
+  protectedApi.route('/admin', reportRoutes.admin);
   protectedApi.route('/admin', automationRoutes.admin);
   protectedApi.route('/admin', adminRoutes);
   protectedApi.route('/admin', adminConsoleRoutes);
