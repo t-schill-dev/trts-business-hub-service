@@ -162,6 +162,16 @@ describe('files', () => {
     expect((await json(await ctx.call('/api/me/files', { headers: as('dana@harbor.example') }))).files).toEqual([]);
   });
 
+  it('accepts a file of exactly 1 GiB and refuses one byte more', async () => {
+    await addClient('Harbor Health', harbor);
+    const GiB = 1024 * 1024 * 1024;
+    expect((await up('dana@harbor.example', { name: 'Big.pdf', size: GiB })).status).toBe(201);
+    const over = await up('dana@harbor.example', { name: 'Bigger.pdf', size: GiB + 1 });
+    expect(over.status).toBeGreaterThanOrEqual(400);
+    expect(over.status).toBeLessThan(500);
+    expect((await up('dana@harbor.example', { name: 'Empty.pdf', size: 0 })).status).toBeLessThan(500);
+  });
+
   it('refuses a file whose size differs from what was promised', async () => {
     await addClient('Harbor Health', harbor);
     const r = await up('dana@harbor.example', { name: 'A.pdf', size: 500 });
