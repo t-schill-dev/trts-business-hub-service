@@ -1,5 +1,7 @@
 # trts-client-portal-service
 
+> Working name of the whole product: **trts-business-hub** (CRM and client portal). This repository, its Worker and its hostname keep the old name until the owner renames them; see `docs/phases/rename-and-second-project-steps.md` in the web repository.
+
 API for the TRTS client portal. A Cloudflare Worker (Hono, TypeScript). The Vue app in
 [trts-client-portal-web](https://github.com/t-schill-dev/trts-client-portal-web) talks only to this API.
 The browser never talks to the database.
@@ -201,6 +203,15 @@ Who does what: the owner uses the admin console (Add client, Remove access, Rest
 2. Check the sign-in account exists in Supabase Authentication, Users, for that exact email.
 3. If the account is missing, create it in Supabase (Add user, with the email, auto-confirmed). Then ask for the record to be relinked to the new account ID. Do not reuse an old ID.
 4. Check the Resend Emails list for the address to confirm the code was sent.
+
+## Migration status and manual export (scripts)
+
+Both Supabase projects run on the Free plan, so the owner checks and backs up by hand. Neither script writes to a database.
+
+- `node scripts/migration-status.mjs --dry-run` lists the migration files and the newest number (no database is read).
+- `node scripts/migration-status.mjs --applied applied.txt` compares the files with what one project reports as applied
+  (`select version from supabase_migrations.schema_migrations order by version;`, saved one per line). It prints LEVEL, BEHIND or UNKNOWN and exits 1 unless level. Run it once per project; both must say the same newest number.
+- `scripts/manual-export.sh uat|prod` dumps the `portal` and `auth` schemas with `pg_dump` into an encrypted file (needs `SUPABASE_DB_URL` and `BACKUP_PASSPHRASE` in your shell, never in git).
 
 ## Documenso webhook (signature counts)
 
