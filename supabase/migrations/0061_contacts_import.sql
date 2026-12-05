@@ -1,4 +1,4 @@
--- Contacts import from a CSV file (0061). DRAFT until the owner approves; do not apply before then. Apply after 0060.
+-- Contacts import from a CSV file (0061). Approved by the owner and applied on UAT on 5 December 2026. Apply after 0060.
 -- Plan: docs/phases/import-contacts-and-motion-plan-2026-12-05.md in the web repo.
 --  - The browser reads the CSV and maps its columns; this function gets the mapped rows and checks every row
 --    again here. dryRun = true writes nothing and returns what would happen, row by row.
