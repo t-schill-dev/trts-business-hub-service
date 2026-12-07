@@ -45,10 +45,20 @@ admin.post(
 
 // Follow-up timing: the defaults (Settings), and one contact's own numbers. Staff read; only the owner changes.
 const timingKey = (c: Ctx) => {
-  const k = api.followUpTiming.shape.key.safeParse(c.req.param('key'));
+  const k = api.followUpKey.safeParse(c.req.param('key'));
   return k.success ? k.data : null;
 };
 admin.get('/follow-up-timing', handle(async (c) => send(c, api.followUpScreenResponse, await rpc(c, 'admin_follow_up_timing'))));
+admin.post('/follow-up-timing', requireOwner, handle(async (c) => send(c, api.followUpScreenResponse, await rpc(c, 'admin_add_follow_up_timing', await body(c, api.addFollowUpTimingRequest)))));
+admin.delete(
+  '/follow-up-timing/:key',
+  requireOwner,
+  handle(async (c) => {
+    const key = timingKey(c);
+    if (!key) return c.json({ error: 'not_found' }, 404);
+    return send(c, api.followUpScreenResponse, await rpc(c, 'admin_delete_follow_up_timing', { key }));
+  }),
+);
 admin.put(
   '/follow-up-timing/:key',
   requireOwner,

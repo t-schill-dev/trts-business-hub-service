@@ -235,7 +235,7 @@ async function turnOn(trigger: string, over: Record<string, unknown> = {}) {
   if (Object.keys(over).length) {
     await ctx.call(`/api/admin/automations/rules/${r.id}`, {
       method: 'PUT', headers: { ...admin, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: r.name, trigger: r.trigger, triggerStage: r.triggerStage, waitDays: r.waitDays, action: r.action, templateId: r.templateId, ...over }),
+      body: JSON.stringify({ name: r.name, trigger: r.trigger, triggerStage: r.triggerStage, waitDays: r.waitDays, timingKey: r.timingKey, action: r.action, templateId: r.templateId, ...over }),
     });
   }
   await ctx.post(`/api/admin/automations/rules/${r.id}/enabled`, { enabled: true }, admin);
@@ -476,7 +476,7 @@ describe('Settings > Follow-up timing', () => {
   const del = (url: string, headers = admin) => ctx.call(url, { method: 'DELETE', headers: { ...headers, 'Content-Type': 'application/json' } });
   const screen = async (headers = admin) => json(await ctx.call('/api/admin/follow-up-timing', { headers }));
   const timing = async (key: string) => (await screen()).timings.find((t: any) => t.key === key);
-  const queue = async () => (await pg.query<{ state: string; fire_at: Date }>(`select state, fire_at from portal.automation_queue order by created_at`)).rows;
+  const queue = async () => (await pg.query<{ state: string; fire_at: Date; rule_id: string }>(`select state, fire_at, rule_id from portal.automation_queue order by created_at`)).rows;
   const proposal = (deal: string) => pg.query(`update portal.crm_deals set stage = 'proposal_sent', proposal_sent_at = now() where id = $1`, [deal]);
 
   it('lists every moment with its default, its factory number and the rules that follow it', async () => {
@@ -501,6 +501,69 @@ describe('Settings > Follow-up timing', () => {
     expect((await rules()).find((r) => r.timingKey === 'proposal_checkin').waitDays).toBe(5);
     const events = (await pg.query<{ event: string }>(`select event from portal.activity_log where event like 'follow_up%' order by id`)).rows.map((r) => r.event);
     expect(events).toEqual(['follow_up_default_set', 'follow_up_default_set']);
+  });
+
+  it('a rule chooses its wait: a timing from the list, or its own number', async () => {
+    const tplId = (await overview()).templates[0].id;
+    const base = { name: 'Chooser', trigger: 'proposal_sent', action: 'send_email', templateId: tplId };
+    const listed = await json(await ctx.post('/api/admin/automations/rules', { ...base, waitDays: 40, timingKey: 'proposal_checkin' }, admin));
+    expect(listed.rules.find((r: any) => r.name === 'Chooser')).toMatchObject({ timingKey: 'proposal_checkin', waitDays: 5 });
+    await put('/api/admin/follow-up-timing/proposal_checkin', { days: 4 });
+    expect((await rules()).find((r) => r.name === 'Chooser').waitDays).toBe(4);
+    expect((await timing('proposal_checkin')).rules.map((r: any) => r.name)).toContain('Chooser');
+    const id = (await rules()).find((r) => r.name === 'Chooser').id;
+    // switch to its own number: no longer follows the list
+    const own = await json(await put(`/api/admin/automations/rules/${id}`, { ...base, waitDays: 12, timingKey: null }));
+    expect(own.rules.find((r: any) => r.id === id)).toMatchObject({ timingKey: null, waitDays: 12 });
+    await put('/api/admin/follow-up-timing/proposal_checkin', { days: 6 });
+    expect((await rules()).find((r) => r.id === id).waitDays).toBe(12);
+    expect((await timing('proposal_checkin')).rules.map((r: any) => r.name)).not.toContain('Chooser');
+    // a quiet row is not a wait, and a made-up key is refused
+    expect((await put(`/api/admin/automations/rules/${id}`, { ...base, timingKey: 'quiet_lead' })).status).toBe(400);
+    expect((await put(`/api/admin/automations/rules/${id}`, { ...base, timingKey: 'nonsense' })).status).toBe(400);
+  });
+
+  it('the owner adds a timing, rules use it, it cannot be deleted while used, and starter rows stay', async () => {
+    const tplId = (await overview()).templates[0].id;
+    const added = await json(await ctx.post('/api/admin/follow-up-timing', { label: 'Gentle nudge', days: 10 }, admin));
+    const t = added.timings.find((x: any) => x.label === 'Gentle nudge');
+    expect(t).toMatchObject({ days: 10, factoryDays: 10, custom: true, forRules: true, rules: [] });
+    expect(added.timings.filter((x: any) => !x.forRules).map((x: any) => x.key)).toEqual(['quiet_qualified', 'quiet_proposal', 'quiet_lead']);
+    expect((await ctx.post('/api/admin/follow-up-timing', { label: 'gentle nudge', days: 3 }, admin)).status).toBe(400);
+    expect((await ctx.post('/api/admin/follow-up-timing', { label: 'Too long', days: 61 }, admin)).status).toBe(400);
+    expect((await ctx.post('/api/admin/follow-up-timing', { label: 'Nope', days: 3 }, asst)).status).toBe(403);
+    const made = await json(await ctx.post('/api/admin/automations/rules', { name: 'Nudge rule', trigger: 'proposal_sent', action: 'send_email', templateId: tplId, timingKey: t.key }, admin));
+    const rule = made.rules.find((r: any) => r.name === 'Nudge rule');
+    expect(rule).toMatchObject({ timingKey: t.key, waitDays: 10 });
+    expect((await timing(t.key)).rules.map((r: any) => r.name)).toEqual(['Nudge rule']);
+    expect((await del(`/api/admin/follow-up-timing/${t.key}`)).status).toBe(400);
+    expect((await del('/api/admin/follow-up-timing/call_thankyou')).status).toBe(403);
+    expect((await del(`/api/admin/follow-up-timing/${t.key}`, asst)).status).toBe(403);
+    await put(`/api/admin/automations/rules/${rule.id}`, { name: 'Nudge rule', trigger: 'proposal_sent', action: 'send_email', templateId: tplId, waitDays: 10, timingKey: null });
+    expect((await del(`/api/admin/follow-up-timing/${t.key}`)).status).toBe(200);
+    expect((await screen()).timings.some((x: any) => x.key === t.key)).toBe(false);
+  });
+
+  it('a rule that follows its own timing uses a contact\'s number for it', async () => {
+    const tplId = (await overview()).templates[0].id;
+    const added = await json(await ctx.post('/api/admin/follow-up-timing', { label: 'Slow follow-up', days: 9 }, admin));
+    const t = added.timings.find((x: any) => x.label === 'Slow follow-up');
+    await ctx.post('/api/admin/automations/rules', { name: 'Slow rule', trigger: 'proposal_sent', action: 'send_email', templateId: tplId, timingKey: t.key }, admin);
+    const id = (await rules()).find((r) => r.name === 'Slow rule').id;
+    await ctx.post(`/api/admin/automations/rules/${id}/enabled`, { enabled: true }, admin);
+    const harbor = await contact('Harbor');
+    await put(`/api/admin/clients/${harbor.org}/follow-up/${t.key}`, { mode: 'custom', days: 2 });
+    await proposal(harbor.deal);
+    await runAutomations(deps(at(HOUR)));
+    const base = (await pg.query<{ occurred_at: Date }>(`select occurred_at from portal.automation_events where kind = 'proposal_sent'`)).rows[0]!.occurred_at.getTime();
+    expect((await queue()).find((q: any) => q.rule_id === id)!.fire_at.getTime()).toBe(base + 2 * DAY);
+  });
+
+  it('a goes-quiet rule always takes the quiet row for its stage', async () => {
+    const o = await overview();
+    const q = o.rules.find((r: any) => r.trigger === 'deal_quiet' && r.triggerStage === 'in_conversation');
+    const saved = await json(await put(`/api/admin/automations/rules/${q.id}`, { name: q.name, trigger: 'deal_quiet', triggerStage: 'proposal_sent', waitDays: 30, timingKey: 'call_thankyou', action: 'create_task', taskTitle: 'Follow up with {organization}' }));
+    expect(saved.rules.find((r: any) => r.id === q.id)).toMatchObject({ triggerStage: 'proposal_sent', timingKey: 'quiet_proposal', waitDays: 0 });
   });
 
   it("a contact's own number beats the default, and reset puts the default back, also for work already waiting", async () => {
