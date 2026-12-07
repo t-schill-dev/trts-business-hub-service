@@ -216,7 +216,7 @@ begin
           'id', r.id, 'name', r.name, 'enabled', r.enabled, 'trigger', r.trigger, 'triggerStage', r.trigger_stage,
           'waitDays', r.wait_days, 'condLifecycle', r.cond_lifecycle, 'condStage', r.cond_stage,
           'condSource', r.cond_source, 'condTag', r.cond_tag, 'action', r.action, 'templateId', r.template_id,
-          'templateName', t.name, 'taskTitle', r.task_title,
+          'templateName', t.name, 'taskTitle', r.task_title, 'timingKey', r.timing_key,
           'lastRunAt', (select max(l.created_at) from portal.automation_log l where l.rule_id = r.id))
         order by r.created_at, r.id)
         from portal.automation_rules r left join portal.automation_templates t on t.id = r.template_id

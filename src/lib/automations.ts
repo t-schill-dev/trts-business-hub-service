@@ -19,10 +19,20 @@ interface DueEmail {
 export async function runAutomations(deps: Deps): Promise<number> {
   if (!deps.mailer) return 0;
   const now = deps.now().toISOString();
+  // Quiet Qualified and Proposal deals are noticed here, before the new events are read.
+  await deps.db.rpc('automation_detect_quiet', { now });
   const pulled = await deps.db.rpc<{ upToSeq: number; events: EventFacts[]; rules: RuleFacts[] }>('automation_pull', { now });
   if (pulled.upToSeq > 0) {
     const plan = planRuns(pulled.rules, pulled.events);
-    await deps.db.rpc('automation_enqueue', { ...plan, upToSeq: pulled.upToSeq, now });
+    try {
+      await deps.db.rpc('automation_enqueue', { ...plan, upToSeq: pulled.upToSeq, now });
+    } catch (err) {
+      // Counts only, never contents: helps find which input the database refuses.
+      console.error(
+        `automation_enqueue input: rules ${pulled.rules.length}, events ${pulled.events.length}, items ${plan.items.length}, skipped ${plan.skipped.length}, upToSeq ${pulled.upToSeq}`,
+      );
+      throw err;
+    }
   }
   const due = await deps.db.rpc<DueEmail[]>('automation_due', { now });
   let sent = 0;

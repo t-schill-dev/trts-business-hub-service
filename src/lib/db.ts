@@ -63,8 +63,10 @@ export class SupabaseRestDb implements Db {
       }
       const reason = reasonFrom(message, code);
       if (reason) throw new DbError(reason);
-      // Status and function only: never request bodies, emails or keys.
-      throw new Error(`db call failed: ${fn} -> ${res.status}`);
+      // Status, function and the database's error code only (for example 22007 or 23502):
+      // never request bodies, messages that may quote data, emails or keys.
+      const codeText = code && /^[A-Z0-9]{5,8}$/i.test(code) ? ` (code ${code})` : '';
+      throw new Error(`db call failed: ${fn} -> ${res.status}${codeText}`);
     }
     return (text ? JSON.parse(text) : null) as T;
   }

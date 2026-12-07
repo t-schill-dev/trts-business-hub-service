@@ -1646,7 +1646,9 @@ export const downloadLogResponse = z.object({
 
 // ---------------------------------------------------------------- Automations (simple WHEN / THEN rules)
 
-export const AUTOMATION_TRIGGERS = ['lead_stage', 'call_booked', 'proposal_sent', 'step_done', 'deliverable_approved', 'project_closed', 'invoice_sent', 'invoice_paid'] as const;
+/** A timing key: one of the starter rows above, or "own_" plus letters and digits for a row the owner added. */
+export const followUpKey = z.string().regex(/^[a-z0-9_]{1,40}$/);
+export const AUTOMATION_TRIGGERS = ['lead_stage', 'call_booked', 'proposal_sent', 'step_done', 'deliverable_approved', 'project_closed', 'invoice_sent', 'invoice_paid', 'call_cancelled', 'call_missed', 'deal_quiet'] as const;
 export const AUTOMATION_ACTIONS = ['send_email', 'create_task', 'notify_owner'] as const;
 export const AUTOMATION_STAGES = ['to_contact', 'contacted', 'meeting_scheduled', 'in_conversation', 'proposal_sent', 'won', 'nurture', 'lost'] as const;
 
@@ -1665,6 +1667,8 @@ export const automationRule = z.object({
   templateId: id.nullable(),
   templateName: z.string().nullable(),
   taskTitle: z.string().nullable(),
+  /** The row of Settings > Follow-up timing this rule follows (its wait is edited there), or null. */
+  timingKey: z.string().nullable(),
   lastRunAt: timestamp.nullable(),
 });
 export const automationTemplate = z.object({ id, name: z.string(), subject: z.string(), body: z.string(), usedBy: z.number().int() });
@@ -1704,9 +1708,11 @@ export const saveAutomationRuleRequest = z
     action: z.enum(AUTOMATION_ACTIONS),
     templateId: id.nullish().transform((v) => v ?? null),
     taskTitle: optionalWord(200),
+    /** A row of the follow-up timing list: the rule follows its days. Null: the rule keeps its own waitDays. */
+    timingKey: followUpKey.nullish().transform((v) => v ?? null),
   })
   .superRefine((b, ctx) => {
-    if ((b.trigger === 'lead_stage') !== (b.triggerStage !== null)) ctx.addIssue({ code: 'custom', path: ['triggerStage'], message: 'a stage goes with "a lead moves to a stage" only' });
+    if ((b.trigger === 'lead_stage' || b.trigger === 'deal_quiet') !== (b.triggerStage !== null)) ctx.addIssue({ code: 'custom', path: ['triggerStage'], message: 'a stage goes with "a lead moves to a stage" and "a deal goes quiet" only' });
     if (b.action === 'send_email' && !b.templateId) ctx.addIssue({ code: 'custom', path: ['templateId'], message: 'pick an email' });
     if (b.action === 'create_task' && !b.taskTitle) ctx.addIssue({ code: 'custom', path: ['taskTitle'], message: 'say what the task is' });
   });
@@ -1722,3 +1728,55 @@ export const saveAutomationTemplateRequest = z.object({ name: requiredText(120),
 /** POST /admin/clients/:id/do-not-contact (owner). */
 export const setDoNotContactRequest = z.object({ value: z.boolean() });
 export const doNotContactResponse = z.object({ doNotContact: z.boolean() });
+
+// ---------------------------------------------------------------- Follow-up timing (Settings, and the contact card)
+
+export const FOLLOW_UP_KEYS = ['call_thankyou', 'proposal_checkin', 'call_rebook', 'quiet_qualified', 'quiet_proposal', 'quiet_lead', 'review_request', 'referral_ask'] as const;
+export const followUpTiming = z.object({
+  key: followUpKey,
+  label: z.string(),
+  what: z.string(),
+  days: z.number().int(),
+  factoryDays: z.number().int(),
+  /** False for the "quiet" rows: a rule cannot pick them as its wait. */
+  forRules: z.boolean(),
+  /** True for a row the owner added: only these can be deleted, and only when no rule uses them. */
+  custom: z.boolean(),
+  rules: z.array(z.object({ id, name: z.string(), enabled: z.boolean() })),
+});
+export const followUpOverride = z.object({
+  organizationId: id,
+  contact: z.string(),
+  key: followUpKey,
+  label: z.string(),
+  /** null means no follow-up of this kind for this contact. */
+  days: z.number().int().nullable(),
+  defaultDays: z.number().int(),
+  setAt: timestamp,
+});
+/** GET /admin/follow-up-timing (staff read): the defaults and every contact's own numbers. */
+export const followUpScreenResponse = z.object({ timings: z.array(followUpTiming), overrides: z.array(followUpOverride) });
+/** PUT /admin/follow-up-timing/:key (owner). */
+/** POST /admin/follow-up-timing (owner): a new timing. Its number is also its recommended number. */
+export const addFollowUpTimingRequest = z.object({ label: requiredText(120), days: z.number().int().min(0).max(60) });
+export const setFollowUpDefaultRequest = z.object({ days: z.number().int().min(0).max(60) });
+/** One moment on a contact's page. custom is true when the contact has its own number (days null with none true: no follow-up). */
+export const contactFollowUpCard = z.object({
+  moments: z.array(
+    z.object({
+      key: followUpKey,
+      label: z.string(),
+      what: z.string(),
+      defaultDays: z.number().int(),
+      custom: z.boolean(),
+      days: z.number().int().nullable(),
+      none: z.boolean(),
+    }),
+  ),
+});
+/** PUT /admin/clients/:id/follow-up/:key (owner): their own number, or none. */
+export const setContactFollowUpRequest = z.discriminatedUnion('mode', [
+  z.object({ mode: z.literal('custom'), days: z.number().int().min(0).max(60) }),
+  z.object({ mode: z.literal('none') }),
+]);
+export const callMissedResponse = z.object({ ok: z.literal(true) });
