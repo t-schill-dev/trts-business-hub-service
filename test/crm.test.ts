@@ -401,6 +401,33 @@ describe('Funnel and tracked links', () => {
     expect(f.sources.find((s: any) => s.source === 'Event')).toMatchObject({ lead: 0, later: 1, closed: 1, total: 2 });
   });
 
+  it('filters the funnel by the month a deal was created, in Eastern time', async () => {
+    const a = await addLead({ source: 'Event' });
+    const b = await addLead({ organizationName: 'Second', email: 'b@b.example', source: 'Event' });
+    await addLead({ organizationName: 'Third', email: 'c@c.example', source: 'Event' });
+    await post('/links', { label: 'Event' });
+    // One contact in November 2026, one in December 2025 (11:30 pm Eastern on the 31st); the third stays "now".
+    const move = async (id: string, when: string) => {
+      await pg.query(`update portal.crm_deals set created_at = $2 where id = $1`, [id, when]);
+      await pg.query(`update portal.organizations set created_at = $2 where id = (select organization_id from portal.crm_deals where id = $1)`, [id, when]);
+    };
+    await move(a.body.dealId, '2026-11-15T15:00:00Z');
+    await move(b.body.dealId, '2025-12-31T23:30:00-05:00');
+    const at = async (q: string) =>
+      (await (await ctx.call(`/api/admin/crm/funnel${q}`, { headers: asStaff(OWNER) })).json()) as any;
+    const total = (f: any) => f.sources.reduce((n: number, r: any) => n + r.total, 0);
+    expect(total(await at(''))).toBe(3);
+    expect(total(await at('?year=2026&month=11'))).toBe(1);
+    expect(total(await at('?year=2025&month=12'))).toBe(1); // 11:30 pm Eastern on 31 Dec is still December
+    expect(total(await at('?year=2025'))).toBe(1);
+    expect(total(await at('?year=2026'))).toBe(2);
+    expect(total(await at('?month=11'))).toBe(1);
+    expect((await at('?year=2024')).sources).toEqual([]);
+    expect((await at('?year=2026&month=11')).links[0].leads).toBe(1);
+    expect((await ctx.call('/api/admin/crm/funnel?year=abc', { headers: asStaff(OWNER) })).status).toBe(400);
+    expect((await ctx.call('/api/admin/crm/funnel?month=13', { headers: asStaff(OWNER) })).status).toBe(400);
+  });
+
   it('the owner makes a tracked link; its lead count follows the label', async () => {
     const r = await post('/links', { label: 'LinkedIn post: accessibility!' });
     expect(r.status).toBe(201);
