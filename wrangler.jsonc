@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "trts-client-portal-service",
+  "name": "trts-hub-service",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
   "observability": { "enabled": true },
@@ -51,7 +51,7 @@
   "env": {
     // uat: the uat branch. Same Worker as today (portal address) until Phase 8.
     "uat": {
-      "name": "trts-client-portal-service",
+      "name": "trts-hub-service",
       "ratelimits": [{ "name": "AUTH_RATE_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }, { "name": "LEAD_RATE_LIMIT", "namespace_id": "1002", "simple": { "limit": 5, "period": 60 } }],
       // Every 5 minutes: email staff about team messages unread for 10+ minutes.
       "triggers": { "crons": ["*/5 * * * *"] },
@@ -67,7 +67,7 @@
     },
     // prod: the main branch, from go-live.
     "prod": {
-      "name": "trts-client-portal-service",
+      "name": "trts-hub-service",
       "ratelimits": [{ "name": "AUTH_RATE_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }, { "name": "LEAD_RATE_LIMIT", "namespace_id": "1002", "simple": { "limit": 5, "period": 60 } }],
       // Every 5 minutes: email staff about team messages unread for 10+ minutes.
       "triggers": { "crons": ["*/5 * * * *"] },
