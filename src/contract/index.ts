@@ -737,7 +737,7 @@ export const crmBoardCard = z.object({
   valueEstimate: z.number().nullable(),
   lostReason: z.string().nullable(),
   /** True when the contact carries the RFP label (it then uses its own stages). */
-  isRfp: z.boolean(),
+  isRfp: z.boolean().default(false),
   portalStage: portalStage.nullable(),
 });
 export const crmBoardResponse = z.object({ cards: z.array(crmBoardCard) });
