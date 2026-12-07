@@ -11,6 +11,7 @@ import { runNotificationEmails, runReminders } from './lib/notifications';
 import { runAutomations } from './lib/automations';
 import { runFileExpiry } from './lib/fileExpiry';
 import { ResendMailer } from './lib/mailer';
+import { runKeepAwake } from './lib/keepAwake';
 
 // One verifier per Worker instance so the signing keys are cached.
 let verifier: ReturnType<typeof createTokenVerifier> | undefined;
@@ -58,5 +59,7 @@ export default {
     ctx.waitUntil(runNotificationEmails(deps));
     ctx.waitUntil(runReminders(deps));
     ctx.waitUntil(runAutomations(deps));
+    // Once a day: one small request so the Free Supabase project is not paused.
+    ctx.waitUntil(runKeepAwake(env, new Date()));
   },
 };
