@@ -296,4 +296,36 @@ describe('deliverables API', () => {
     expect((await ctx.call('/api/admin/client-inbox', { headers: dana })).status).toBeGreaterThanOrEqual(401);
     expect((await ctx.call('/api/admin/client-inbox/00000000-0000-4000-8000-0000000000aa', { headers: admin })).status).toBe(404);
   });
+
+  it('client notifications: a running list per staff member, mark read or unread, delete from my own list', async () => {
+    const h = await addClient('Harbor Health', harbor);
+    const dana = as('dana@harbor.example');
+    await ctx.post('/api/me/project-comments', { body: 'When is the kickoff?' }, dana);
+    await ctx.post('/api/me/project-comments', { body: 'Can we move it?' }, dana);
+    const list = async (who: any) => json(await ctx.call('/api/admin/client-notifications', { headers: who }));
+    const a = await list(admin);
+    expect(a.unread).toBe(2);
+    expect(a.items[0]).toMatchObject({ organizationId: h.organizationId, organizationName: 'Harbor Health', area: 'message', authorName: 'Dana Reyes', read: false, link: `/admin/contacts/${h.organizationId}` });
+    const ids = a.items.map((i: any) => i.id);
+    // mark one read, then unread again, then all read
+    expect((await ctx.post('/api/admin/client-notifications/read', { ids: [ids[0]], read: true }, admin)).status).toBe(200);
+    expect((await list(admin)).unread).toBe(1);
+    await ctx.post('/api/admin/client-notifications/read', { ids: [ids[0]], read: false }, admin);
+    expect((await list(admin)).unread).toBe(2);
+    await ctx.post('/api/admin/client-notifications/read', { ids: [], read: true }, admin);
+    expect((await list(admin)).unread).toBe(0);
+    // the assistant has her own copy
+    expect((await list(asst)).unread).toBe(2);
+    // delete needs ids, and only changes my own list
+    expect((await ctx.post('/api/admin/client-notifications/delete', { ids: [] }, admin)).status).toBe(400);
+    expect((await ctx.post('/api/admin/client-notifications/delete', { ids: [ids[0]] }, admin)).status).toBe(200);
+    expect((await list(admin)).items).toHaveLength(1);
+    expect((await list(asst)).items).toHaveLength(2);
+    // a deleted item stays deleted when everything is marked unread again
+    await ctx.post('/api/admin/client-notifications/read', { ids: [], read: false }, admin);
+    expect((await list(admin)).items).toHaveLength(1);
+    // the comment itself is untouched, and clients cannot reach the list
+    expect((await json(await ctx.call('/api/me/project-comments', { headers: dana }))).comments).toHaveLength(2);
+    expect((await ctx.call('/api/admin/client-notifications', { headers: dana })).status).toBeGreaterThanOrEqual(401);
+  });
 });

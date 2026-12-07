@@ -1136,24 +1136,26 @@ export const createChannelRequest = z.object({ name: requiredText(40) });
 export const createChannelResponse = z.object({ id: z.string() });
 /** PATCH /admin/team/channels/:id (owner only). */
 export const renameChannelRequest = z.object({ name: requiredText(40) });
-/** Team notifications (staff only): one row per person and team message or comment. */
-export const teamNotification = z.object({
+/** Client notifications (staff only): one line per thing a client wrote, on my own list. */
+export const clientItem = z.object({
   id: z.string(),
-  kind: z.enum(['message', 'comment']),
-  mentioned: z.boolean(),
-  title: z.string(),
+  organizationId: z.string(),
+  organizationName: z.string(),
+  area: z.enum(['message', 'step', 'deliverable', 'requirement']),
+  context: z.string().nullable(),
+  authorName: z.string().nullable(),
   preview: z.string(),
-  /** A path inside the portal. */
-  link: z.string(),
   createdAt: z.string(),
   read: z.boolean(),
+  /** A path inside the portal. */
+  link: z.string(),
 });
-export const teamNotificationsResponse = z.object({ unread: z.number(), items: z.array(teamNotification) });
-/** POST /admin/team/notifications/read: no ids = all of mine. */
-export const markTeamNotificationsRequest = z.object({ ids: z.array(z.string().uuid()).max(200).default([]), read: z.boolean() });
-/** POST /admin/team/notifications/delete */
-export const deleteTeamNotificationsRequest = z.object({ ids: z.array(z.string().uuid()).min(1).max(200) });
-export type TeamNotification = z.output<typeof teamNotification>;
+export const clientItemsResponse = z.object({ unread: z.number(), items: z.array(clientItem) });
+/** POST /admin/client-notifications/read: no ids = every item on my list. */
+export const markClientItemsRequest = z.object({ ids: z.array(z.string().uuid()).max(200).default([]), read: z.boolean() });
+/** POST /admin/client-notifications/delete */
+export const deleteClientItemsRequest = z.object({ ids: z.array(z.string().uuid()).min(1).max(200) });
+export type ClientItem = z.output<typeof clientItem>;
 export type TeamMessage = z.output<typeof teamMessage>;
 export type TeamSummaryResponse = z.output<typeof teamSummaryResponse>;
 

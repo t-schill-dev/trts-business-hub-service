@@ -21,28 +21,6 @@ teamRoutes.get(
   }),
 );
 
-// Notifications: my list, mark read or unread, delete. Only ever my own rows.
-teamRoutes.get(
-  '/notifications',
-  handle(async (c) => send(c, api.teamNotificationsResponse, await c.get('deps').db.rpc('team_notifications_list', { adminId: adminId(c) }))),
-);
-teamRoutes.post(
-  '/notifications/read',
-  handle(async (c) => {
-    const b = await body(c, api.markTeamNotificationsRequest);
-    await c.get('deps').db.rpc('team_notifications_mark', { adminId: adminId(c), ...b, now: nowIso(c) });
-    return send(c, api.okResponse, { ok: true });
-  }),
-);
-teamRoutes.post(
-  '/notifications/delete',
-  handle(async (c) => {
-    const b = await body(c, api.deleteTeamNotificationsRequest);
-    await c.get('deps').db.rpc('team_notifications_delete', { adminId: adminId(c), ...b });
-    return send(c, api.okResponse, { ok: true });
-  }),
-);
-
 // ?organizationId=... for a record's comments, ?channelId=... for a channel; neither = General.
 teamRoutes.get(
   '/messages',
