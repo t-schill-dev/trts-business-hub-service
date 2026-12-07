@@ -16,9 +16,9 @@ const as = (email: string, aal = 'aal2') => ({ Cookie: `trts_session=tok:user-${
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
-/** A Tuesday at 10:00 US Eastern, at least 3 days from today (so every event time the database stamps with now() is earlier). */
+/** The nearest Tuesday at 10:00 US Eastern that is at least 12 hours from now (so every event time the database stamps with now() is earlier). It must also be under 7 days away: the runner drops queued work older than 7 days, and the database stamps real time. */
 function tuesday10(): Date {
-  for (let i = 3; i < 12; i++) {
+  for (let i = 0; i < 8; i++) {
     const d = new Date(Date.now() + i * DAY);
     const ymd = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(d);
     for (const hourUtc of [14, 15]) {
@@ -26,7 +26,7 @@ function tuesday10(): Date {
       const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', hourCycle: 'h23' }).formatToParts(t);
       const wd = parts.find((x) => x.type === 'weekday')!.value;
       const hr = parts.find((x) => x.type === 'hour')!.value;
-      if (wd === 'Tue' && hr === '10') return t;
+      if (wd === 'Tue' && hr === '10' && t.getTime() - Date.now() >= 12 * HOUR) return t;
     }
   }
   throw new Error('no Tuesday found');
