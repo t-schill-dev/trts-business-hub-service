@@ -316,10 +316,10 @@ prod) can never switch it on. Code: `src/lib/testMode.ts`.
 
 `feature/topic` → PR into `uat` → owner tests → `uat` → `main` only after approval.
 
-## Scheduled jobs (GitHub Actions)
+## Scheduled jobs
 
-- `keep-awake.yml`: one small request a day so the Free Supabase project is not paused after 7 idle days.
-- `nightly-backup.yml`: dumps the `portal` and `auth` schemas, encrypts the file and keeps it as a private artifact for 30 days. Needs two repository secrets: `SUPABASE_DB_URL` (the "Session pooler" connection string from Supabase, Connect) and `BACKUP_PASSPHRASE` (a long random phrase kept in a password manager; without it a backup cannot be opened). Restore by decrypting with `gpg` and running the file with `psql`.
+- Keep awake (Cloudflare, no secrets): the Worker's 5-minute schedule sends one small request a day (09:00 UTC, `src/lib/keepAwake.ts`) so the Free Supabase project is not paused after 7 idle days. It replaced the GitHub Actions `keep-awake.yml` on 2026-12-07. If Supabase pauses anyway, open the Worker's logs in Cloudflare and look for "Keep-awake".
+- GitHub Actions `nightly-backup.yml`: dumps the `portal` and `auth` schemas, encrypts the file and keeps it as a private artifact for 30 days. Needs two repository secrets: `SUPABASE_DB_URL` (the "Session pooler" connection string from Supabase, Connect) and `BACKUP_PASSPHRASE` (a long random phrase kept in a password manager; without it a backup cannot be opened). Restore by decrypting with `gpg` and running the file with `psql`.
 
 ## Security settings
 
