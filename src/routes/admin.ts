@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../app';
-import { requireAal2, requireAdmin } from '../middleware';
+import { requireAal2, requireAdmin, requireFreshAal2 } from '../middleware';
+import { forgetThisDevice, trustThisDevice } from '../lib/trustedDevice';
 import { clearSessionCookies, setSessionCookies } from '../lib/cookies';
 import { hashCode, makeCode, normalizeCode, RECOVERY_CODE_COUNT } from '../lib/recoveryCodes';
 import { recoveryCodesResponse, recoveryStatusResponse, useRecoveryCodeRequest, addAuthenticatorRequest, authenticatorEnrollResponse, authenticatorListResponse, confirmAuthenticatorRequest, authenticatorStatusResponse, verifyAuthenticatorRequest } from '../contract';
@@ -13,7 +14,7 @@ adminRoutes.use('*', requireAdmin);
 /** Where is this admin with the authenticator step? */
 adminRoutes.get('/mfa', async (c) => {
   const factor = await c.get('deps').auth.getVerifiedTotpFactor(c.get('accessToken'));
-  return c.json(checked(authenticatorStatusResponse, { enrolled: factor !== null, secondStepDone: c.get('session').aal === 'aal2' }));
+  return c.json(checked(authenticatorStatusResponse, { enrolled: factor !== null, secondStepDone: c.get('session').aal === 'aal2' || c.get('trusted') === true, fresh: c.get('session').aal === 'aal2' }));
 });
 
 /** First-time setup: returns the QR code to scan. Refused once a factor is confirmed. */
@@ -51,6 +52,7 @@ adminRoutes.post('/mfa/verify', async (c) => {
   }
   if (!tokens) return c.json({ error: 'invalid_code' }, 401);
   setSessionCookies(c, tokens.accessToken, tokens.refreshToken);
+  await trustThisDevice(c, c.get('session').authUserId, c.get('deps').now().getTime());
   return c.json({ ok: true });
 });
 
@@ -58,13 +60,13 @@ adminRoutes.post('/mfa/verify', async (c) => {
  * Security tab (Settings). Every change needs the full gate (admin and aal2),
  * so a stolen emailed-code session cannot add or swap an authenticator.
  */
-adminRoutes.get('/security/authenticators', requireAal2, async (c) => {
+adminRoutes.get('/security/authenticators', requireFreshAal2, async (c) => {
   const list = await c.get('deps').auth.listAuthenticators(c.get('accessToken'));
   return c.json(checked(authenticatorListResponse, { authenticators: list }));
 });
 
 /** Start adding another authenticator: returns a fresh QR code and secret (shown once). */
-adminRoutes.post('/security/authenticators', requireAal2, async (c) => {
+adminRoutes.post('/security/authenticators', requireFreshAal2, async (c) => {
   const parsed = addAuthenticatorRequest.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: 'invalid_name' }, 400);
   try {
@@ -77,7 +79,7 @@ adminRoutes.post('/security/authenticators', requireAal2, async (c) => {
 });
 
 /** Finish adding: the new authenticator must produce a correct code first. */
-adminRoutes.post('/security/authenticators/confirm', requireAal2, async (c) => {
+adminRoutes.post('/security/authenticators/confirm', requireFreshAal2, async (c) => {
   const parsed = confirmAuthenticatorRequest.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: 'invalid_code' }, 400);
   const tokens = await c.get('deps').auth.verifyTotp(c.get('accessToken'), parsed.data.factorId, parsed.data.code);
@@ -87,7 +89,7 @@ adminRoutes.post('/security/authenticators/confirm', requireAal2, async (c) => {
 });
 
 /** Remove one authenticator. The last confirmed one can never be removed. */
-adminRoutes.delete('/security/authenticators/:id', requireAal2, async (c) => {
+adminRoutes.delete('/security/authenticators/:id', requireFreshAal2, async (c) => {
   const { auth } = c.get('deps');
   const token = c.get('accessToken');
   const id = c.req.param('id');
@@ -95,11 +97,12 @@ adminRoutes.delete('/security/authenticators/:id', requireAal2, async (c) => {
   if (!list.some((a) => a.id === id)) return c.json({ error: 'not_found' }, 404);
   if (list.length < 2) return c.json({ error: 'last_authenticator' }, 409);
   if (!(await auth.removeAuthenticator(token, id))) return c.json({ error: 'remove_failed' }, 502);
+  forgetThisDevice(c);
   return c.json({ ok: true });
 });
 
 /** How many recovery codes are left (never the codes themselves). */
-adminRoutes.get('/security/recovery-codes', requireAal2, async (c) => {
+adminRoutes.get('/security/recovery-codes', requireFreshAal2, async (c) => {
   const st = await c.get('deps').db.rpc<{ remaining: number; createdAt: string | null }>('recovery_codes_status', {
     adminId: c.get('admin')!.id,
   });
@@ -107,7 +110,7 @@ adminRoutes.get('/security/recovery-codes', requireAal2, async (c) => {
 });
 
 /** Make a new set. Voids the old one. The codes are shown this once and never again. */
-adminRoutes.post('/security/recovery-codes', requireAal2, async (c) => {
+adminRoutes.post('/security/recovery-codes', requireFreshAal2, async (c) => {
   const adminId = c.get('admin')!.id;
   const secret = c.env.SUPABASE_SERVICE_KEY;
   const codes = Array.from({ length: RECOVERY_CODE_COUNT }, makeCode);
@@ -140,6 +143,7 @@ adminRoutes.post('/recovery/use', async (c) => {
   await auth.removeAllAuthenticators(authUserId);
   await auth.signOutEverywhere(authUserId);
   clearSessionCookies(c);
+  forgetThisDevice(c);
   try {
     await mailer?.sendRecoveryNotice({ to: admin.email, idempotencyKey: `recovery-${admin.id}-${now().getTime()}` });
   } catch {

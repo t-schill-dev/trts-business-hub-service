@@ -12,6 +12,9 @@ export const DAILY_CODE_CAP = 10;
 /** Sliding idle sign-out: every API call renews it (plan R9, section 12.5). */
 export const IDLE_SECONDS = 30 * 60;
 
+/** How long a browser stays trusted after a correct authenticator code (src/lib/trustedDevice.ts): once a day (owner, 2026-12-07). */
+export const TRUSTED_DEVICE_SECONDS = 24 * 60 * 60;
+
 /** Test mode (src/lib/testMode.ts): only on these addresses, and a test session lasts this long. */
 export const TEST_MODE_HOSTS = ['localhost', '127.0.0.1'] as const;
 export const TEST_MODE_SECONDS = 8 * 60 * 60;

@@ -62,4 +62,6 @@ export interface Variables {
   admin: AdminRecord | null;
   /** True when this request is signed in through test mode. */
   testMode?: boolean;
+  /** Admin signed in with the emailed code only, on a browser that passed the authenticator within the last 24 hours. */
+  trusted?: boolean;
 }

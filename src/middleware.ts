@@ -6,6 +6,7 @@ import {
   readRefreshCookie,
   setSessionCookies,
 } from './lib/cookies';
+import { deviceIsTrusted } from './lib/trustedDevice';
 import { clearTestCookie, readClaim, readTestCookie, signingKey, testModeAllowed } from './lib/testMode';
 
 export const securityHeaders: MiddlewareHandler<AppEnv> = async (c, next) => {
@@ -113,6 +114,8 @@ export const requireSession: MiddlewareHandler<AppEnv> = async (c, next) => {
   }
 
   c.set('session', session);
+  // Emailed code only, but this browser passed the authenticator in the last 24 hours (once-a-day rule).
+  if (admin && session.aal !== 'aal2' && (await deviceIsTrusted(c, session.authUserId, deps.now().getTime()))) c.set('trusted', true);
   c.set('accessToken', token as string);
   c.set('person', person);
   c.set('admin', admin);
@@ -136,6 +139,15 @@ export const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
  * Put this in front of every admin data route.
  */
 export const requireAal2: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (c.get('session').aal !== 'aal2' && !c.get('trusted')) return c.json({ error: 'second_step_required' }, 403);
+  await next();
+};
+
+/**
+ * Changing sign-in security (authenticators, recovery codes) needs the authenticator code in THIS session, not
+ * just a trusted browser: a stolen emailed code on a trusted browser must not be able to swap authenticators.
+ */
+export const requireFreshAal2: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (c.get('session').aal !== 'aal2') return c.json({ error: 'second_step_required' }, 403);
   await next();
 };

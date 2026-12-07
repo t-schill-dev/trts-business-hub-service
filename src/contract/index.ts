@@ -105,7 +105,7 @@ export const testSignInResponse = z.object({ role: z.enum(['admin', 'client']) }
 export const verifyAuthenticatorRequest = z.object({ code: totpCode, factorId: z.string().max(100).optional() });
 
 /** GET /admin/mfa */
-export const authenticatorStatusResponse = z.object({ enrolled: z.boolean(), secondStepDone: z.boolean() });
+export const authenticatorStatusResponse = z.object({ enrolled: z.boolean(), secondStepDone: z.boolean(), /** The authenticator was confirmed in this session (not only remembered on this browser for 24 hours). */ fresh: z.boolean() });
 /** POST /admin/mfa/enroll. qrCode is a data: URL image. */
 export const authenticatorEnrollResponse = z.object({
   factorId: z.string(),
