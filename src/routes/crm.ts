@@ -142,6 +142,15 @@ crmRoutes.post(
 );
 
 crmRoutes.post(
+  '/contacts/:id/rfp',
+  requireOwner,
+  handle(async (c) => {
+    const b = await body(c, api.setRfpRequest);
+    return send(c, api.setRfpResponse, await c.get('deps').db.rpc('crm_set_rfp', { adminId: adminId(c), organizationId: pathId(c), value: b.value, now: nowIso(c) }));
+  }),
+);
+
+crmRoutes.post(
   '/deals/:id/proposal-sent',
   requireOwner,
   handle(async (c) => {
