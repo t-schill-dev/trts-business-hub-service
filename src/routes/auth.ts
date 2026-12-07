@@ -1,3 +1,4 @@
+import { forgetThisDevice } from '../lib/trustedDevice';
 import { Hono } from 'hono';
 import type { AppEnv } from '../app';
 import {
@@ -116,6 +117,7 @@ authRoutes.post('/test-sign-in', async (c) => {
 
 authRoutes.post('/sign-out', async (c) => {
   clearTestCookie(c);
+  forgetThisDevice(c); // signing out on purpose ends the once-a-day trust on this browser
   const { directory, verifyToken } = c.get('deps');
   const token = readAccessCookie(c);
   const session = token ? await verifyToken(token) : null;

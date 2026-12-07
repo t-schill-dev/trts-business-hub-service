@@ -29,7 +29,7 @@ describe('admin authenticator step', () => {
   it('reports that setup is still needed', async () => {
     const { call } = withAdmin();
     const res = await call('/api/admin/mfa', { headers: cookie(owner) });
-    expect(await res.json()).toEqual({ enrolled: false, secondStepDone: false });
+    expect(await res.json()).toEqual({ enrolled: false, secondStepDone: false, fresh: false });
   });
 
   it('enrolls, then confirms with a correct code and upgrades the session', async () => {
@@ -44,7 +44,7 @@ describe('admin authenticator step', () => {
     expect(auth.verifiedFactors.get(`user-${owner}`)).toBe('factor-1');
 
     const status = await call('/api/admin/mfa', { headers: cookie(owner, 'aal2') });
-    expect(await status.json()).toEqual({ enrolled: true, secondStepDone: true });
+    expect(await status.json()).toEqual({ enrolled: true, secondStepDone: true, fresh: true });
   });
 
   it('refuses a wrong code and a malformed code', async () => {
@@ -125,5 +125,71 @@ describe('Security tab: add, switch and remove authenticators', () => {
     expect(last.status).toBe(409);
     expect(await last.json()).toEqual({ error: 'last_authenticator' });
     expect(auth.removed).toEqual(['factor-old']);
+  });
+});
+
+describe('once-a-day authenticator (trusted device)', () => {
+  const deviceCookie = (res: Response) => {
+    const line = setCookies(res).find((l) => l.startsWith('trts_device='));
+    return line ? line.split(';')[0]! : '';
+  };
+
+  async function verified() {
+    const ctx = withAdmin();
+    ctx.auth.verifiedFactors.set(`user-${owner}`, 'factor-1');
+    const verify = await ctx.post('/api/admin/mfa/verify', { code: '123456' }, cookie(owner));
+    return { ctx, device: deviceCookie(verify), verify };
+  }
+
+  it('a correct authenticator code remembers this browser for 24 hours (HttpOnly, Strict)', async () => {
+    const { verify, device } = await verified();
+    expect(device).toMatch(/^trts_device=.+\..+$/);
+    const line = setCookies(verify).find((l) => l.startsWith('trts_device='))!;
+    expect(line).toMatch(/HttpOnly/i);
+    expect(line).toMatch(/SameSite=Strict/i);
+    expect(line).toMatch(/Max-Age=86400/);
+  });
+
+  it('after the idle sign-out, the emailed code alone opens admin data on that browser, but not on another', async () => {
+    const { ctx, device } = await verified();
+    const trusted = { Cookie: `trts_session=tok:user-${owner}:aal1; ${device}` };
+    expect((await ctx.call('/api/admin/ping', { headers: trusted })).status).toBe(200);
+    expect(await (await ctx.call('/api/admin/mfa', { headers: trusted })).json()).toEqual({ enrolled: true, secondStepDone: true, fresh: false });
+    expect((await ctx.call('/api/admin/ping', { headers: cookie(owner, 'aal1') })).status).toBe(403); // no cookie
+  });
+
+  it('a forged, edited or other person\'s cookie does not count', async () => {
+    const { ctx, device } = await verified();
+    const [body, sig] = device.replace('trts_device=', '').split('.');
+    for (const bad of [`trts_device=${body}.${sig!.slice(0, -2)}xx`, `trts_device=${body}x.${sig}`, 'trts_device=nonsense']) {
+      expect((await ctx.call('/api/admin/ping', { headers: { Cookie: `trts_session=tok:user-${owner}:aal1; ${bad}` } })).status).toBe(403);
+    }
+    ctx.directory.admins.push({ id: 'a2', authUserId: 'user-other@trts.example', email: 'other@trts.example' });
+    expect((await ctx.call('/api/admin/ping', { headers: { Cookie: `trts_session=tok:user-other@trts.example:aal1; ${device}` } })).status).toBe(403);
+  });
+
+  it('changing authenticators or recovery codes still needs a fresh code in this session', async () => {
+    const { ctx, device } = await verified();
+    const trusted = { Cookie: `trts_session=tok:user-${owner}:aal1; ${device}` };
+    for (const path of ['/api/admin/security/authenticators', '/api/admin/security/recovery-codes']) {
+      const res = await ctx.call(path, { headers: trusted });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: 'second_step_required' });
+    }
+    const fresh = { Cookie: `trts_session=tok:user-${owner}:aal2; ${device}` };
+    expect((await ctx.call('/api/admin/security/authenticators', { headers: fresh })).status).toBe(200);
+  });
+
+  it('signing out on purpose ends the trust on that browser', async () => {
+    const { ctx, device } = await verified();
+    const out = await ctx.post('/api/auth/sign-out', {}, { Cookie: `trts_session=tok:user-${owner}:aal1; ${device}` });
+    const line = setCookies(out).find((l) => l.startsWith('trts_device='))!;
+    expect(line).toMatch(/Max-Age=0|Expires=Thu, 01 Jan 1970/i);
+  });
+
+  it('a client cookie never makes a client an admin', async () => {
+    const { ctx, device } = await verified();
+    ctx.directory.people.push({ ...alice, authUserId: `user-${alice.email}` });
+    expect((await ctx.call('/api/admin/ping', { headers: { Cookie: `trts_session=tok:user-${alice.email}:aal1; ${device}` } })).status).toBe(403);
   });
 });
