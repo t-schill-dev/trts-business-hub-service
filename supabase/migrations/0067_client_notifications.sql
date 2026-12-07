@@ -53,7 +53,7 @@ begin
                  'area', s.area, 'context', s.context, 'authorName', s.author_name,
                  'preview', left(regexp_replace(s.body, '\s+', ' ', 'g'), 160),
                  'createdAt', s.created_at, 'read', s.is_read,
-                 'link', '/admin/contacts/' || s.organization_id::text) order by s.created_at desc, s.id)
+                 'link', '/admin/contacts/' || s.organization_id::text || '/portal') order by s.created_at desc, s.id)
           from (select * from items order by created_at desc, id limit 200) s), '[]'::jsonb)));
 end;
 $$;

@@ -305,7 +305,7 @@ describe('deliverables API', () => {
     const list = async (who: any) => json(await ctx.call('/api/admin/client-notifications', { headers: who }));
     const a = await list(admin);
     expect(a.unread).toBe(2);
-    expect(a.items[0]).toMatchObject({ organizationId: h.organizationId, organizationName: 'Harbor Health', area: 'message', authorName: 'Dana Reyes', read: false, link: `/admin/contacts/${h.organizationId}` });
+    expect(a.items[0]).toMatchObject({ organizationId: h.organizationId, organizationName: 'Harbor Health', area: 'message', authorName: 'Dana Reyes', read: false, link: `/admin/contacts/${h.organizationId}/portal` });
     const ids = a.items.map((i: any) => i.id);
     // mark one read, then unread again, then all read
     expect((await ctx.post('/api/admin/client-notifications/read', { ids: [ids[0]], read: true }, admin)).status).toBe(200);
