@@ -17,6 +17,7 @@ const screen = (c: Ctx, name: string, args: Record<string, unknown> = {}, status
 
 admin.get('/automations', handle(async (c) => screen(c, 'admin_automations')()));
 admin.post('/automations/paused', requireOwner, handle(async (c) => screen(c, 'admin_set_automations_paused', await body(c, api.setAutomationsPausedRequest))()));
+admin.post('/automations/lost-keep-days', requireOwner, handle(async (c) => screen(c, 'admin_set_lost_keep_days', await body(c, api.setLostKeepDaysRequest))()));
 admin.post('/automations/rules', requireOwner, handle(async (c) => screen(c, 'admin_save_automation_rule', await body(c, api.saveAutomationRuleRequest), 201)()));
 admin.put('/automations/rules/:id', requireOwner, handle(async (c) => screen(c, 'admin_save_automation_rule', { ...(await body(c, api.saveAutomationRuleRequest)), id: pathId(c) })()));
 admin.post('/automations/rules/:id/enabled', requireOwner, handle(async (c) => screen(c, 'admin_set_automation_enabled', { ...(await body(c, api.setAutomationEnabledRequest)), id: pathId(c) })()));

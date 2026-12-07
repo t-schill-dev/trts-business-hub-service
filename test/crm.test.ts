@@ -109,11 +109,12 @@ describe('CRM leads and pipeline', () => {
     expect(rev.months[0]).toMatchObject({ wonCount: 1, wonValue: 4200.5, lostCount: 0 });
     rec = await get(`/contacts/${body.organizationId}`);
     expect(rec.deals[0].valueEstimate).toBe(4200.5); // the client keeps the contract value
-    // a Lost deal stays on the board for 30 days, with its reason, then drops off
+    // a Lost deal stays on the board for 5 days (the setting), with its reason, then drops off
     await stage('lost', { lostReason: 'Budget or timing' });
+    await pg.query(`update portal.crm_deals set lost_at = now()`);
     expect((await get('/board')).cards[0]).toMatchObject({ stage: 'lost', lostReason: 'Budget or timing' });
     expect((await set({ value: 1 })).status).toBe(400);
-    await pg.query(`update portal.crm_deals set lost_at = now() - interval '31 days'`);
+    await pg.query(`update portal.crm_deals set lost_at = now() - interval '6 days'`);
     expect((await get('/board')).cards).toHaveLength(0);
   });
 
