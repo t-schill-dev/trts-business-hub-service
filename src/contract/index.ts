@@ -1147,8 +1147,8 @@ export const clientItem = z.object({
   preview: z.string(),
   createdAt: z.string(),
   read: z.boolean(),
-  /** A path inside the portal. */
-  link: z.string(),
+  /** The step, deliverable or requirement the comment belongs to; null for project messages. */
+  targetId: z.string().nullable(),
 });
 export const clientItemsResponse = z.object({ unread: z.number(), items: z.array(clientItem) });
 /** POST /admin/client-notifications/read: no ids = every item on my list. */
