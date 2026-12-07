@@ -1,6 +1,6 @@
-# trts-client-portal-service
+# TRTS Hub (service)
 
-> Working name of the whole product: **trts-business-hub** (CRM and client portal). This repository, its Worker and its hostname keep the old name until the owner renames them; see `docs/phases/rename-and-second-project-steps.md` in the web repository.
+> Name of the whole product: **TRTS Hub** (CRM and client portal). This repository, its Worker and its hostname keep the old name until the owner renames them; see `docs/phases/rename-and-second-project-steps.md` in the web repository.
 
 API for the TRTS client portal. A Cloudflare Worker (Hono, TypeScript). The Vue app in
 [trts-client-portal-web](https://github.com/t-schill-dev/trts-client-portal-web) talks only to this API.
