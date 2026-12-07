@@ -19,6 +19,8 @@ interface DueEmail {
 export async function runAutomations(deps: Deps): Promise<number> {
   if (!deps.mailer) return 0;
   const now = deps.now().toISOString();
+  // Quiet Qualified and Proposal deals are noticed here, before the new events are read.
+  await deps.db.rpc('automation_detect_quiet', { now });
   const pulled = await deps.db.rpc<{ upToSeq: number; events: EventFacts[]; rules: RuleFacts[] }>('automation_pull', { now });
   if (pulled.upToSeq > 0) {
     const plan = planRuns(pulled.rules, pulled.events);
