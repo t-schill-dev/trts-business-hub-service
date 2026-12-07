@@ -260,3 +260,35 @@ describe('unread alert email', () => {
     expect(await runTeamAlerts({ ...ctx.deps, mailer: null, now: () => minutesAfter(60) })).toBe(0);
   });
 });
+
+describe('team notifications', () => {
+  const getN = async (who: string) => (await (await ctx.call('/api/admin/team/notifications', { headers: asStaff(who) })).json()) as any;
+  const act = (who: string, path: string, b: unknown) =>
+    ctx.call(`/api/admin/team/notifications/${path}`, { method: 'POST', headers: { ...asStaff(who), ...json }, body: JSON.stringify(b) });
+
+  it('notifies everyone but the author, and each person manages their own rows', async () => {
+    await post(OWNER, 'Hello @assistant');
+    await post(OWNER, 'Second one');
+    expect((await getN(OWNER)).items).toHaveLength(0);
+    const a = await getN(ASSISTANT);
+    expect(a.unread).toBe(2);
+    expect(a.items.find((i: any) => i.preview === 'Hello @assistant').mentioned).toBe(true);
+    expect(a.items[0].link).toMatch(/^\/admin\/messages\?channel=/);
+
+    const [first, second] = a.items;
+    expect((await act(ASSISTANT, 'read', { ids: [first.id], read: true })).status).toBe(200);
+    expect((await getN(ASSISTANT)).unread).toBe(1);
+    await act(ASSISTANT, 'read', { ids: [first.id], read: false });
+    expect((await getN(ASSISTANT)).unread).toBe(2);
+    await act(ASSISTANT, 'read', { ids: [], read: true });
+    expect((await getN(ASSISTANT)).unread).toBe(0);
+
+    // Deleting needs ids, and only removes my own row.
+    expect((await act(ASSISTANT, 'delete', { ids: [] })).status).toBe(400);
+    await act(OWNER, 'delete', { ids: [first.id, second.id] });
+    expect((await getN(ASSISTANT)).items).toHaveLength(2);
+    await act(ASSISTANT, 'delete', { ids: [first.id, second.id] });
+    expect((await getN(ASSISTANT)).items).toHaveLength(0);
+    expect((await list(OWNER)).messages.length).toBeGreaterThan(1); // messages stay
+  });
+});
