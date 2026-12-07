@@ -1,12 +1,12 @@
-# Weekly checks for package and GitHub Actions updates. Pull requests go to
-# uat, like all other work, and are grouped so there are only a few a week.
+# Monthly checks for package and GitHub Actions updates. Pull requests go to
+# uat, like all other work, and are grouped so there are only a few a month.
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
     target-branch: uat
     schedule:
-      interval: weekly
+      interval: monthly
     groups:
       minor-and-patch:
         update-types: [minor, patch]
@@ -14,4 +14,4 @@ updates:
     directory: /
     target-branch: uat
     schedule:
-      interval: weekly
+      interval: monthly
