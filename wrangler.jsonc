@@ -30,7 +30,7 @@
     "PORTAL_URL": "https://portal.traumaresponsive-trainingsolutions.com",
     "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>",
     "R2_ACCOUNT_ID": "f46ccb36ec526afbe4351986573af69f",
-    "R2_FILES_BUCKET": "trts-portal-files"
+    "R2_FILES_BUCKET": "trts-hub-files-uat"
   },
 
   // dev: pull request previews. Secrets for all new previews:
@@ -44,7 +44,7 @@
       "PORTAL_URL": "https://portal.traumaresponsive-trainingsolutions.com",
       "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>",
       "R2_ACCOUNT_ID": "f46ccb36ec526afbe4351986573af69f",
-      "R2_FILES_BUCKET": "trts-portal-files"
+      "R2_FILES_BUCKET": "trts-hub-files-uat"
     }
   },
 
@@ -62,7 +62,7 @@
         "PORTAL_URL": "https://portal.traumaresponsive-trainingsolutions.com",
         "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>",
         "R2_ACCOUNT_ID": "f46ccb36ec526afbe4351986573af69f",
-        "R2_FILES_BUCKET": "trts-portal-files"
+        "R2_FILES_BUCKET": "trts-hub-files-uat"
       }
     },
     // prod: the main branch, from go-live.
@@ -78,7 +78,7 @@
         "PORTAL_URL": "https://portal.traumaresponsive-trainingsolutions.com",
         "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>",
         "R2_ACCOUNT_ID": "f46ccb36ec526afbe4351986573af69f",
-        "R2_FILES_BUCKET": "trts-portal-files"
+        "R2_FILES_BUCKET": "trts-hub-files-prod"
       }
     }
   }
