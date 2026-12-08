@@ -172,6 +172,8 @@ A changed setting applies from the next build. `GET /api/health` shows which env
 
 Who does what: the owner uses the admin console (Add client, Remove access, Restore access, Archive). Every change is logged. Sensitive steps (remove, restore) ask for the authenticator code again. Archive and un-archive do not.
 
+**Where this lives in the code.** All of these are routes in `src/routes/adminConsole.ts`: `POST /clients/:id/archive` (archive and restore, body `archived: true|false`, database function `admin_set_client_archived`), `POST /people/:id/remove` (Remove access), `POST /people/:id/reactivate` (Restore access, database function `admin_reactivate_person`), `GET /clients/:id/delete-summary` and `POST /clients/:id/delete` (delete). In the web repo the buttons are on `src/views/admin/ClientView.vue`, and delete is `src/components/DeleteClientPanel.vue`.
+
 **Add a client**
 1. Admin view, Add client. Enter the client name and each contact's email. Each email must not be on any existing record, including removed ones.
 2. Choose the signing tool, then Save draft, or Send invitations to send the welcome email.
