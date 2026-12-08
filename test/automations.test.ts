@@ -752,3 +752,14 @@ describe('Settings > Follow-up timing', () => {
     void a;
   });
 });
+
+// ---------------------------------------------------------------- Settings updates need WHERE (migration 0074)
+describe('automation settings updates (migration 0074)', () => {
+  it('every update of the one-row settings table has a WHERE clause, because the API layer refuses one without', async () => {
+    const { readFileSync } = await import('node:fs');
+    const sql = readFileSync(new URL('../supabase/migrations/0074_automation_settings_where.sql', import.meta.url), 'utf8').replace(/--[^\n]*/g, '');
+    const updates = sql.match(/update\s+portal\.automation_settings[^;]*;/gi) ?? [];
+    expect(updates.length).toBe(3);
+    for (const u of updates) expect(u).toMatch(/\bwhere\s+id\s*;/i);
+  });
+});
