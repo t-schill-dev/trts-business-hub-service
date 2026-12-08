@@ -142,6 +142,15 @@ crmRoutes.post(
 );
 
 crmRoutes.post(
+  '/contacts/:id/rfp',
+  requireOwner,
+  handle(async (c) => {
+    const b = await body(c, api.setRfpRequest);
+    return send(c, api.setRfpResponse, await c.get('deps').db.rpc('crm_set_rfp', { adminId: adminId(c), organizationId: pathId(c), value: b.value, now: nowIso(c) }));
+  }),
+);
+
+crmRoutes.post(
   '/deals/:id/proposal-sent',
   requireOwner,
   handle(async (c) => {
@@ -342,7 +351,17 @@ crmRoutes.post(
 crmRoutes.get(
   '/funnel',
   handle(async (c) => {
-    const r = await c.get('deps').db.rpc('crm_funnel', {});
+    // Optional ?year=2026&month=12 (a deal counts in the month it was created). Neither means everything.
+    const num = (k: string, lo: number, hi: number) => {
+      const v = c.req.query(k);
+      if (v === undefined || v === '') return null;
+      const n = Number(v);
+      return Number.isInteger(n) && n >= lo && n <= hi ? n : undefined;
+    };
+    const year = num('year', 2000, 2100);
+    const month = num('month', 1, 12);
+    if (year === undefined || month === undefined) return c.json({ error: 'invalid_input' }, 400);
+    const r = await c.get('deps').db.rpc('crm_funnel', { year, month });
     return send(c, api.crmFunnelResponse, r);
   }),
 );

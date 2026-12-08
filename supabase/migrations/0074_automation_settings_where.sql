@@ -1,4 +1,4 @@
--- Automations settings updates need a WHERE clause (0071).
+-- Automations settings updates need a WHERE clause (0074).
 -- Supabase's API layer refuses an UPDATE without WHERE (pg-safeupdate, error 21000), so every cron run failed at
 -- automation_enqueue and the "Pause automations" switch could not save. The settings table has one row
 -- (id is always true), so "where id" changes nothing else. Bodies are otherwise identical to 0069 and 0059.

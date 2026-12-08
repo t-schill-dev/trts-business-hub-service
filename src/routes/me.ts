@@ -15,8 +15,8 @@ meRoutes.get('/', async (c) => {
     return c.json(checked(meResponse, {
       role: 'admin',
       email: admin.email,
-      // Admins need the authenticator step (aal2) before any admin data (R8).
-      needsSecondStep: session.aal !== 'aal2',
+      // Admins need the authenticator step (aal2) before any admin data (R8), unless this browser passed it in the last 24 hours.
+      needsSecondStep: session.aal !== 'aal2' && c.get('trusted') !== true,
       staffRole: admin.role ?? 'owner',
       ...(c.get('testMode') ? { testMode: true } : {}),
     }));

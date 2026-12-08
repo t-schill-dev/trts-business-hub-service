@@ -158,6 +158,13 @@ describe('once-a-day authenticator (trusted device)', () => {
     expect((await ctx.call('/api/admin/ping', { headers: cookie(owner, 'aal1') })).status).toBe(403); // no cookie
   });
 
+  it('the page is told no second step is needed on a trusted browser, and is told so on another', async () => {
+    const { ctx, device } = await verified();
+    const trusted = { Cookie: `trts_session=tok:user-${owner}:aal1; ${device}` };
+    expect(((await (await ctx.call('/api/me', { headers: trusted })).json()) as any).needsSecondStep).toBe(false);
+    expect(((await (await ctx.call('/api/me', { headers: cookie(owner, 'aal1') })).json()) as any).needsSecondStep).toBe(true);
+  });
+
   it('a forged, edited or other person\'s cookie does not count', async () => {
     const { ctx, device } = await verified();
     const [body, sig] = device.replace('trts_device=', '').split('.');
