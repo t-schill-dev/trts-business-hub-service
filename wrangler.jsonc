@@ -15,7 +15,7 @@
   //   uat    uat branch: npx wrangler deploy --env uat
   //   prod   main branch: npx wrangler deploy --env prod
   //
-  // Until Phase 8 every environment uses the one Supabase project and the portal
+  // Each of uat and prod is its own Worker (trts-hub-service-uat, -prod), so secrets and domains are separate. Until the production database is set up both use the one Supabase project and the portal
   // address. Then uat gets its own Supabase project, Worker name and address here.
 
   // Top level: dev. Also what a deploy without --env gets, so it is never mistaken for uat or prod.
@@ -51,7 +51,7 @@
   "env": {
     // uat: the uat branch. Same Worker as today (portal address) until Phase 8.
     "uat": {
-      "name": "trts-hub-service",
+      "name": "trts-hub-service-uat",
       "ratelimits": [{ "name": "AUTH_RATE_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }, { "name": "LEAD_RATE_LIMIT", "namespace_id": "1002", "simple": { "limit": 5, "period": 60 } }],
       // Every 5 minutes: email staff about team messages unread for 10+ minutes.
       "triggers": { "crons": ["*/5 * * * *"] },
@@ -67,7 +67,7 @@
     },
     // prod: the main branch, from go-live.
     "prod": {
-      "name": "trts-hub-service",
+      "name": "trts-hub-service-prod",
       "ratelimits": [{ "name": "AUTH_RATE_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }, { "name": "LEAD_RATE_LIMIT", "namespace_id": "1002", "simple": { "limit": 5, "period": 60 } }],
       // Every 5 minutes: email staff about team messages unread for 10+ minutes.
       "triggers": { "crons": ["*/5 * * * *"] },
