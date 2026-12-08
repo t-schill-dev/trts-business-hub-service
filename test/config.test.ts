@@ -51,13 +51,13 @@ describe('config', () => {
     expect(cfg.portalUrl.startsWith('https://')).toBe(true);
   });
 
-  it('wrangler.jsonc: previews are dev, and uat and prod deploy the same Worker until Phase 8', () => {
+  it('wrangler.jsonc: previews are dev, and uat and prod each deploy their own Worker', () => {
     const cfg = wranglerConfig(wrangler);
     expect(Object.keys(cfg.previews.vars).sort()).toEqual([...ENV_VARS].sort());
     expect(cfg.previews.vars.ENVIRONMENT).toBe('dev');
     expect(Object.keys(cfg.env).sort()).toEqual(['prod', 'uat']);
-    expect(cfg.env.uat.name).toBe(cfg.name);
-    expect(cfg.env.prod.name).toBe(cfg.name);
+    expect(cfg.env.uat.name).toBe(`${cfg.name}-uat`);
+    expect(cfg.env.prod.name).toBe(`${cfg.name}-prod`);
   });
 
   it('parses comments without breaking // inside strings', () => {
