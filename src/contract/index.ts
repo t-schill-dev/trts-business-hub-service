@@ -799,7 +799,7 @@ export const crmContactRow = z.object({
   stage: z.enum(CRM_STAGES).nullable(),
   followUpOn: z.string().nullable(),
   /** When the contact entered the funnel (its deal's created date); the Contacts page filters year and month by it. */
-  createdAt: z.string().nullable(),
+  createdAt: z.string().nullish().transform((s) => s ?? null),
   lastActivityAt: z.string().nullable(),
   portalStage: portalStage.nullable(),
   /** False while the client is archived (no portal access). */
