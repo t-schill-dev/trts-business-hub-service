@@ -55,6 +55,7 @@ describe('CRM leads and pipeline', () => {
 
     const list = (await (await ctx.call('/api/admin/crm/contacts', { headers: asStaff(OWNER) })).json()) as any;
     expect(list.contacts[0]).toMatchObject({ name: 'Youth camp nonprofit', lifecycle: 'lead', contactName: 'Jordan P.', tags: ['Youth-serving'] });
+    expect(list.contacts[0].createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T/); // when it entered the funnel, for the year and month filter
 
     const record = (await (await ctx.call(`/api/admin/crm/contacts/${body.organizationId}`, { headers: asStaff(OWNER) })).json()) as any;
     expect(record.contacts[0]).toMatchObject({ email: 'jordan@camp.example', isMain: true });
