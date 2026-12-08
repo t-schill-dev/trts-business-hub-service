@@ -173,17 +173,6 @@ adminConsoleRoutes.post(
   }),
 );
 
-/** Archive a client (hidden from the list, nothing else changes) or restore it. */
-adminConsoleRoutes.post(
-  '/clients/:id/archive',
-  handle(async (c) => {
-    const organizationId = pathId(c);
-    const b = await body(c, api.archiveClientRequest);
-    await c.get('deps').db.rpc('admin_set_client_archived', { adminId: adminId(c), organizationId, archived: b.archived });
-    return send(c, api.okResponse, { ok: true });
-  }),
-);
-
 /** What a delete would remove, for the warning screen. */
 adminConsoleRoutes.get(
   '/clients/:id/delete-summary',
