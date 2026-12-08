@@ -49,6 +49,32 @@ as $$
         group by coalesce(o.origin, 'unknown')
       ) s
     ), '[]'::jsonb),
+    -- Every source, who reached out first and stage with its count and proposal value, so the screen
+    -- can slice by source and stage without asking again.
+    'cells', coalesce((
+      select jsonb_agg(row_to_json(c)::jsonb)
+      from (
+        select coalesce(o.source, 'No source') as source, coalesce(o.origin, 'unknown') as origin, d.stage,
+          count(*)::int as count, coalesce(sum(d.value_estimate), 0)::float8 as value
+        from portal.crm_deals d
+        join portal.organizations o on o.id = d.organization_id, f
+        where (f.yr is null or extract(year from d.created_at at time zone 'America/New_York') = f.yr)
+          and (f.mo is null or extract(month from d.created_at at time zone 'America/New_York') = f.mo)
+        group by 1, 2, 3
+      ) c
+    ), '[]'::jsonb),
+    -- New contacts per month of the chosen year (the month filter is ignored here, it is the chart's x axis).
+    'monthly', coalesce((
+      select jsonb_agg(row_to_json(m)::jsonb)
+      from (
+        select extract(month from d.created_at at time zone 'America/New_York')::int as month,
+          coalesce(o.source, 'No source') as source, d.stage, count(*)::int as count
+        from portal.crm_deals d
+        join portal.organizations o on o.id = d.organization_id, f
+        where (f.yr is null or extract(year from d.created_at at time zone 'America/New_York') = f.yr)
+        group by 1, 2, 3
+      ) m
+    ), '[]'::jsonb),
     'links', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', l.id, 'slug', l.slug, 'label', l.label, 'createdAt', l.created_at,

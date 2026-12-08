@@ -1030,6 +1030,10 @@ export const crmFunnelResponse = z.object({
   sources: z.array(funnelRow),
   origins: z.array(funnelOriginRow),
   links: z.array(trackedLink),
+  /** Count and proposal value per source, origin and stage, for the chosen period (slice on the screen). */
+  cells: z.array(z.object({ source: z.string(), origin: z.string(), stage: z.string(), count: z.number(), value: z.number() })),
+  /** New contacts per month of the chosen year, by source and stage. */
+  monthly: z.array(z.object({ month: z.number(), source: z.string(), stage: z.string(), count: z.number() })),
 });
 
 /** POST /admin/crm/links. The slug is made from the label (lowercase words joined by hyphens). */

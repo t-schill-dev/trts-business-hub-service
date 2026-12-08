@@ -423,6 +423,9 @@ describe('Funnel and tracked links', () => {
     expect(total(await at('?year=2026'))).toBe(2);
     expect(total(await at('?month=11'))).toBe(1);
     expect((await at('?year=2024')).sources).toEqual([]);
+    const cells = (await at('?year=2026&month=11')).cells;
+    expect(cells).toEqual([expect.objectContaining({ source: 'Event', stage: 'to_contact', count: 1 })]);
+    expect((await at('?year=2026')).monthly.map((m: any) => m.count).reduce((n: number, x: number) => n + x, 0)).toBe(2);
     expect((await at('?year=2026&month=11')).links[0].leads).toBe(1);
     expect((await ctx.call('/api/admin/crm/funnel?year=abc', { headers: asStaff(OWNER) })).status).toBe(400);
     expect((await ctx.call('/api/admin/crm/funnel?month=13', { headers: asStaff(OWNER) })).status).toBe(400);
