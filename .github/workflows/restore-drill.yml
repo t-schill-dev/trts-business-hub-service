@@ -52,9 +52,9 @@ jobs:
           else
             test -n "$R2_ACCOUNT_ID" && test -n "$AWS_ACCESS_KEY_ID" && test -n "$AWS_SECRET_ACCESS_KEY" || { echo "Set the secrets R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY."; exit 1; }
             ep="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
-            newest=$(aws s3 ls "s3://trts-portal-backup/" --endpoint-url "$ep" | awk '{print $4}' | grep '^backup-.*\.sql\.gpg$' | sort | tail -1)
-            test -n "$newest" || { echo "No backup found in the R2 bucket trts-portal-backup."; exit 1; }
-            aws s3 cp "s3://trts-portal-backup/$newest" "backup/$newest" --endpoint-url "$ep"
+            newest=$(aws s3 ls "s3://trts-hub-backup-prod/" --endpoint-url "$ep" | awk '{print $4}' | grep '^backup-.*\.sql\.gpg$' | sort | tail -1)
+            test -n "$newest" || { echo "No backup found in the R2 bucket trts-hub-backup-prod."; exit 1; }
+            aws s3 cp "s3://trts-hub-backup-prod/$newest" "backup/$newest" --endpoint-url "$ep"
             echo "BACKUP_RUN=R2 file $newest" >> "$GITHUB_ENV"
           fi
           ls -l backup
