@@ -31,8 +31,10 @@ export interface SiteInfo {
 export interface PortalConfig extends SiteInfo {
   environment: Environment;
   supabaseUrl: string;
-  /** Address of the portal, used in emails. No trailing slash. */
+  /** Address clients use (portal.), used in client emails. No trailing slash. */
   portalUrl: string;
+  /** Address staff use (hub.), used in staff emails. No trailing slash. */
+  hubUrl: string;
   /** "Name <address>" on the domain verified in Resend. */
   mailFrom: string;
 }
@@ -90,6 +92,7 @@ export function loadConfig(env: Bindings, site: unknown = siteFile): PortalConfi
     environment,
     supabaseUrl: httpsUrl(env, 'SUPABASE_URL', local),
     portalUrl: httpsUrl(env, 'PORTAL_URL', local),
+    hubUrl: httpsUrl(env, 'HUB_URL', local),
     mailFrom: required(env, 'MAIL_FROM'),
     ...checkSite(site),
   };

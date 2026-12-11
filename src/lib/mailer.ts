@@ -97,7 +97,10 @@ export interface Mailer {
 
 /** The parts of the email that come from config (src/config.ts). */
 export interface MailBranding {
+  /** Where clients sign in (portal.). */
   portalUrl: string;
+  /** Where staff sign in (hub.). Staff emails link here; when absent they use portalUrl. */
+  hubUrl?: string;
   brandName: string;
   ownerName: string;
   ownerTitle: string;
@@ -133,6 +136,9 @@ export function welcomeEmail(mail: WelcomeEmail, brand: MailBranding) {
   return { subject: fill(c.subject, values), text: renderText(content), html: renderHtml(content) };
 }
 
+/** The address staff emails link to (no trailing slash). */
+const staffBase = (brand: MailBranding) => (brand.hubUrl ?? brand.portalUrl).replace(/\/$/, '');
+
 /** Subject, plain text and HTML of the unread-messages alert for staff. Wording: src/emails/teamAlert.copy.ts. */
 export function teamAlertEmail(mail: TeamAlertEmail, brand: MailBranding) {
   const values: Values = { count: String(mail.count), brandName: brand.brandName };
@@ -141,7 +147,7 @@ export function teamAlertEmail(mail: TeamAlertEmail, brand: MailBranding) {
     greeting: c.greeting,
     intro: fill(mail.mentioned ? c.introMentioned : mail.count === 1 ? c.introOne : c.introMany, values),
     sections: [],
-    button: { label: c.button, url: `${brand.portalUrl.replace(/\/$/, '')}/admin/messages` },
+    button: { label: c.button, url: `${staffBase(brand)}/admin/messages` },
     footer: fill(c.footer, values),
   };
   return { subject: mail.mentioned ? c.subjectMentioned : c.subject, text: renderText(content), html: renderHtml(content) };
@@ -160,7 +166,7 @@ export function leadAlertEmail(mail: LeadAlertEmail, brand: MailBranding) {
     greeting: c.greeting,
     intro: fill(mail.created ? c.introNew : c.introKnown, values),
     sections: [],
-    button: { label: c.button, url: `${brand.portalUrl.replace(/\/$/, '')}/admin/contacts/${encodeURIComponent(mail.organizationId)}` },
+    button: { label: c.button, url: `${staffBase(brand)}/admin/contacts/${encodeURIComponent(mail.organizationId)}` },
     footer: fill(c.footer, values),
   };
   return { subject: fill(mail.created ? c.subjectNew : c.subjectKnown, values), text: renderText(content), html: renderHtml(content) };
@@ -175,7 +181,7 @@ export function decisionAlertEmail(mail: DecisionAlertEmail, brand: MailBranding
     greeting: c.greeting,
     intro: fill(approved ? c.introApproved : c.introChanges, values),
     sections: [],
-    button: { label: c.button, url: `${brand.portalUrl.replace(/\/$/, '')}/admin/contacts/${encodeURIComponent(mail.organizationId)}` },
+    button: { label: c.button, url: `${staffBase(brand)}/admin/contacts/${encodeURIComponent(mail.organizationId)}` },
     footer: fill(c.footer, values),
   };
   return { subject: fill(approved ? c.subjectApproved : c.subjectChanges, values), text: renderText(content), html: renderHtml(content) };
@@ -194,9 +200,10 @@ export function noticeEmail(mail: NoticeEmail, brand: MailBranding) {
     since: mail.sinceOn ? longDate(mail.sinceOn) : '',
     due: mail.dueOn ? longDate(mail.dueOn) : '',
   };
-  const url = `${brand.portalUrl.replace(/\/$/, '')}${mail.link}`;
   const reminder = mail.kind === 'reminder';
   const owner = mail.kind === 'owner_event';
+  // The owner's event emails go to staff (hub.); clients and reminders keep the client address.
+  const url = `${owner ? staffBase(brand) : brand.portalUrl.replace(/\/$/, '')}${mail.link}`;
   const content: EmailContent = {
     greeting: reminder ? c.reminderGreeting : owner ? c.ownerGreeting : c.clientGreeting,
     intro: fill(reminder ? c.reminderIntro : owner ? c.ownerIntro : c.clientIntro, values),
@@ -233,7 +240,7 @@ export function recoveryNoticeEmail(brand: MailBranding) {
     greeting: c.greeting,
     intro: `${c.intro} ${c.warning}`,
     sections: [],
-    button: { label: 'Open the portal', url: brand.portalUrl },
+    button: { label: 'Open the hub', url: staffBase(brand) },
     footer: fill(c.footer, { brandName: brand.brandName }),
   };
   return { subject: c.subject, text: renderText(content), html: renderHtml(content) };

@@ -33,6 +33,8 @@ export interface Bindings {
   R2_SECRET_ACCESS_KEY?: string;
   // Public config, set in wrangler.jsonc "vars" and read through src/config.ts.
   PORTAL_URL: string;
+  /** Address staff use (hub.), in staff emails and for the address check. */
+  HUB_URL: string;
   /** Sender of welcome emails, on the domain verified in Resend. */
   MAIL_FROM: string;
   /** Cloudflare account that owns the R2 buckets, and the private bucket for client files. */

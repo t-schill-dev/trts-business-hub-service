@@ -146,7 +146,7 @@ A changed setting applies from the next build. `GET /api/health` shows which env
 
 | Kind | Where | Examples |
 | --- | --- | --- |
-| Per environment (public) | `wrangler.jsonc`, one block per environment, read and checked by `src/config.ts` | `ENVIRONMENT`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `PORTAL_URL`, `MAIL_FROM` |
+| Per environment (public) | `wrangler.jsonc`, one block per environment, read and checked by `src/config.ts` | `ENVIRONMENT`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `PORTAL_URL` (clients, `portal.`), `HUB_URL` (staff, `hub.`), `MAIL_FROM` |
 | Business details (same everywhere) | `config/site.json` | brand name, contact person, title and email (shown in emails; replies go there) |
 | Secrets | `wrangler secret put --env uat` (or `--env prod`), previews: `npx wrangler preview base-config secret put`; never a file | `SUPABASE_SERVICE_KEY`, `RESEND_API_KEY` |
 | Product rules (same everywhere) | `src/policy.ts` | daily code cap, idle sign-out, invitation wait |

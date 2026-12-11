@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import type { Bindings, Variables } from './env';
-import { ConfigError, type SiteInfo } from './config';
+import { ConfigError, loadConfig, type SiteInfo } from './config';
 import { healthResponse } from './contract';
 import { testModeAllowed } from './lib/testMode';
 import type { AuthClient } from './lib/supabaseAuth';
@@ -74,6 +74,20 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
     await next();
   });
   app.use('/api/*', requireJsonForWrites);
+  // Each address serves only its own side (owner decision, 5 December 2026): on the hub address the client
+  // endpoints do not exist, on the portal address the staff endpoints do not exist. Any other address
+  // (workers.dev previews, local) serves both. Sign-in, public intake and webhooks are open on both.
+  app.use('/api/*', async (c, next) => {
+    const host = new URL(c.req.url).host;
+    const { hubUrl, portalUrl } = loadConfig(c.env);
+    const path = c.req.path;
+    const staffOnly = path === '/api/admin' || path.startsWith('/api/admin/');
+    const clientOnly = path === '/api/me' || path.startsWith('/api/me/');
+    if ((host === new URL(hubUrl).host && clientOnly) || (host === new URL(portalUrl).host && staffOnly)) {
+      return c.json({ error: 'not_found' }, 404);
+    }
+    await next();
+  });
 
   app.route('/api/auth', authRoutes);
   // Public, but checked by its own shared secret (see routes/documenso.ts).

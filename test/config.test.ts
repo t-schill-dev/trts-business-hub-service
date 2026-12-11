@@ -9,12 +9,13 @@ import { testEnv, testSite } from './helpers';
 import { AUTH_REQUESTS_PER_MINUTE, LEADS_PER_MINUTE } from '../src/policy';
 
 const wrangler = new URL('../wrangler.jsonc', import.meta.url);
-const ENV_VARS = ['ENVIRONMENT', 'SUPABASE_URL', 'SUPABASE_ANON_KEY', 'PORTAL_URL', 'MAIL_FROM', 'R2_ACCOUNT_ID', 'R2_FILES_BUCKET'];
+const ENV_VARS = ['ENVIRONMENT', 'SUPABASE_URL', 'SUPABASE_ANON_KEY', 'PORTAL_URL', 'HUB_URL', 'MAIL_FROM', 'R2_ACCOUNT_ID', 'R2_FILES_BUCKET'];
 
 describe('config', () => {
   it('reads and tidies the Worker variables and site details', () => {
     const cfg = loadConfig({ ...testEnv, PORTAL_URL: 'https://portal.example.test/' }, testSite);
     expect(cfg.portalUrl).toBe('https://portal.example.test');
+    expect(cfg.hubUrl).toBe('https://hub.example.test');
     expect(cfg.contactEmail).toBe('hello@studio.example');
     expect(cfg.environment).toBe('local');
   });
@@ -49,6 +50,8 @@ describe('config', () => {
     const cfg = loadConfig({ ...vars, SUPABASE_SERVICE_KEY: 'x' });
     expect(cfg.environment).toBe(name);
     expect(cfg.portalUrl.startsWith('https://')).toBe(true);
+    expect(cfg.hubUrl.startsWith('https://hub.')).toBe(true);
+    expect(cfg.portalUrl.startsWith('https://portal.')).toBe(true);
   });
 
   it('wrangler.jsonc: previews are dev, and uat and prod each deploy their own Worker', () => {
