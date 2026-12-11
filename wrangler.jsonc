@@ -28,6 +28,7 @@
     "SUPABASE_URL": "https://evgtmsofjqlvulljppcl.supabase.co",
     "SUPABASE_ANON_KEY": "sb_publishable_yxPgfNBTZt3DvuAZX6Uvcw_S3utGjs7",
     "PORTAL_URL": "https://portal.traumaresponsive-trainingsolutions.com",
+    "HUB_URL": "https://hub.traumaresponsive-trainingsolutions.com",
     "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>",
     "R2_ACCOUNT_ID": "f46ccb36ec526afbe4351986573af69f",
     "R2_FILES_BUCKET": "trts-hub-files-uat"
@@ -42,6 +43,7 @@
       "SUPABASE_URL": "https://evgtmsofjqlvulljppcl.supabase.co",
       "SUPABASE_ANON_KEY": "sb_publishable_yxPgfNBTZt3DvuAZX6Uvcw_S3utGjs7",
       "PORTAL_URL": "https://portal.traumaresponsive-trainingsolutions.com",
+      "HUB_URL": "https://hub.traumaresponsive-trainingsolutions.com",
       "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>",
       "R2_ACCOUNT_ID": "f46ccb36ec526afbe4351986573af69f",
       "R2_FILES_BUCKET": "trts-hub-files-uat"
@@ -60,6 +62,7 @@
         "SUPABASE_URL": "https://evgtmsofjqlvulljppcl.supabase.co",
         "SUPABASE_ANON_KEY": "sb_publishable_yxPgfNBTZt3DvuAZX6Uvcw_S3utGjs7",
         "PORTAL_URL": "https://portal.traumaresponsive-trainingsolutions.com",
+        "HUB_URL": "https://hub.traumaresponsive-trainingsolutions.com",
         "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>",
         "R2_ACCOUNT_ID": "f46ccb36ec526afbe4351986573af69f",
         "R2_FILES_BUCKET": "trts-hub-files-uat"
@@ -76,6 +79,7 @@
         "SUPABASE_URL": "https://evgtmsofjqlvulljppcl.supabase.co",
         "SUPABASE_ANON_KEY": "sb_publishable_yxPgfNBTZt3DvuAZX6Uvcw_S3utGjs7",
         "PORTAL_URL": "https://portal.traumaresponsive-trainingsolutions.com",
+        "HUB_URL": "https://hub.traumaresponsive-trainingsolutions.com",
         "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>",
         "R2_ACCOUNT_ID": "f46ccb36ec526afbe4351986573af69f",
         "R2_FILES_BUCKET": "trts-hub-files-prod"
