@@ -123,10 +123,17 @@ describe('verify-code', () => {
     expect(setCookies(res)).toEqual([]);
   });
 
-  it('only accepts 6-digit codes', async () => {
+  it('only accepts codes of 6 to 8 digits (the length is a Supabase setting)', async () => {
     const { post } = setup();
-    const res = await post('/api/auth/verify-code', { email: alice.email, code: 'abcdef' });
-    expect(res.status).toBe(400);
+    for (const code of ['abcdef', '12345', '123456789', '1234 5678'])
+      expect((await post('/api/auth/verify-code', { email: alice.email, code })).status).toBe(400);
+  });
+
+  it('signs in with an 8-digit code', async () => {
+    const { post, auth, directory } = setup();
+    directory.people.push({ ...alice });
+    auth.codes.set(alice.email, '12345678');
+    expect((await post('/api/auth/verify-code', { email: alice.email, code: '12345678' })).status).toBe(200);
   });
 });
 

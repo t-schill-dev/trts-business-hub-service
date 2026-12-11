@@ -12,7 +12,7 @@ describe('welcome email', () => {
     expect(subject).toBe('Your project space is ready');
     expect(text).toContain('Hi Dana,');
     expect(text).toContain('Use this email address to sign in.');
-    expect(text).toContain('6-digit code');
+    expect(text).toContain('sign-in code');
     expect(text).toContain('Robin Vale, Founder. Send your questions through the portal, or email hello@studio.example.');
     expect(html).toContain('<a href="mailto:hello@studio.example"');
     expect(text).toContain('Example Studio. You received this email');
