@@ -83,7 +83,8 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
     const { hubUrl, portalUrl } = loadConfig(c.env);
     const path = c.req.path;
     const staffOnly = path === '/api/admin' || path.startsWith('/api/admin/');
-    const clientOnly = path === '/api/me' || path.startsWith('/api/me/');
+    // /api/me itself ("who am I") must answer on both addresses; only the client data under it is hidden.
+    const clientOnly = path.startsWith('/api/me/');
     if ((host === new URL(hubUrl).host && clientOnly) || (host === new URL(portalUrl).host && staffOnly)) {
       return c.json({ error: 'not_found' }, 404);
     }

@@ -10,7 +10,7 @@ describe('each address serves only its own side', () => {
 
   it('hub: client endpoints are not found, staff endpoints answer as before', async () => {
     expect((await ctx.call(`${HUB}/api/me/overview`)).status).toBe(404);
-    expect((await ctx.call(`${HUB}/api/me`)).status).toBe(404);
+    expect((await ctx.call(`${HUB}/api/me`)).status).toBe(401);
     expect((await ctx.call(`${HUB}/api/admin/clients`)).status).toBe(401); // reaches the session check
   });
 
