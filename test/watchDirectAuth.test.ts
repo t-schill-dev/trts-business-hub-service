@@ -33,6 +33,14 @@ describe('watch for direct Supabase Auth calls', () => {
     expect(classify(rows.slice(1), ranges).noisy).toEqual([]);
   });
 
+  it('counts grouped rows by their n, so one row can stand for many calls', () => {
+    const r = classify([{ ...row('104.16.5.9'), n: '40' }, { ...row('203.0.113.7', '403'), n: '25' }], ranges);
+    expect(r.fromCloudflare).toBe(40);
+    expect(r.total).toBe(65);
+    expect(r.outside[0].calls).toBe(25);
+    expect(r.noisy).toEqual([{ ip: '203.0.113.7', failed: 25 }]);
+  });
+
   it('skips allowed addresses and rows without an address', () => {
     const r = classify([row('203.0.113.7'), row('')], ranges, ['203.0.113.7']);
     expect(r.outside).toEqual([]);
@@ -43,5 +51,6 @@ describe('watch for direct Supabase Auth calls', () => {
     expect(q).toContain("source = 'edge_logs'");
     expect(q).toContain('verify|token|otp');
     expect(q).not.toContain('admin');
+    expect(q).toContain('group by path, method, ip, org, status'); // keeps a busy day under the 1000-row limit
   });
 });

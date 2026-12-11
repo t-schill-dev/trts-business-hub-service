@@ -1,8 +1,8 @@
 // Watches Supabase Auth for calls that skip the API Worker (and so its lockout and Turnstile check).
 // The Worker reaches Supabase from Cloudflare addresses. A sign-in call from any other address went
-// straight to Supabase with the public key. Run hourly by .github/workflows/watch-direct-auth.yml.
+// straight to Supabase with the public key. Run daily by .github/workflows/watch-direct-auth.yml.
 //
-//   SUPABASE_ACCESS_TOKEN=... node scripts/watch-direct-auth.mjs <project-ref> [--minutes 65]
+//   SUPABASE_ACCESS_TOKEN=... node scripts/watch-direct-auth.mjs <project-ref> [--minutes 1430]
 //
 // Exit 0: nothing found. Exit 1: direct calls found (the failed run is the alert). Exit 2: it could not check
 // (a silent watch is worse than a noisy one). Prints addresses and counts only, never keys or codes.
@@ -19,9 +19,11 @@ export function buildQuery() {
   log_attributes['request.method'] as method,
   if(log_attributes['request.headers.cf_connecting_ip'] != '', log_attributes['request.headers.cf_connecting_ip'], log_attributes['request.headers.x_real_ip']) as ip,
   log_attributes['request.cf.asOrganization'] as org,
-  log_attributes['response.status_code'] as status
+  log_attributes['response.status_code'] as status,
+  count() as n
 from logs
 where source = 'edge_logs' and match(log_attributes['request.path'], '${AUTH_PATH}')
+group by path, method, ip, org, status
 limit 1000`;
 }
 
@@ -69,26 +71,27 @@ export function classify(rows, ranges, allowed = []) {
     const ip = (r.ip || '').trim();
     if (!ip || allowed.includes(ip)) continue;
     if (ranges.some((c) => inCidr(ip, c))) {
-      fromCloudflare++;
+      fromCloudflare += Number(r.n) || 1;
       continue;
     }
+    const n = Number(r.n) || 1; // rows are grouped by the query; n is how many calls the row stands for
     const o = outside.get(ip) ?? { ip, calls: 0, paths: new Set() };
-    o.calls++;
+    o.calls += n;
     o.paths.add(`${r.method} ${r.path}`);
     outside.set(ip, o);
-    if (Number(r.status) >= 400) failed.set(ip, (failed.get(ip) ?? 0) + 1);
+    if (Number(r.status) >= 400) failed.set(ip, (failed.get(ip) ?? 0) + n);
   }
   return {
     outside: [...outside.values()].map((o) => ({ ip: o.ip, calls: o.calls, paths: [...o.paths].sort() })).sort((x, y) => y.calls - x.calls),
     noisy: [...failed].filter(([, n]) => n >= FAILED_PER_ADDRESS).map(([ip, n]) => ({ ip, failed: n })),
-    total: rows.length,
+    total: rows.reduce((sum, r) => sum + (Number(r.n) || 1), 0),
     fromCloudflare,
   };
 }
 
 async function main() {
   const ref = process.argv[2];
-  const minutes = Number(process.argv[process.argv.indexOf('--minutes') + 1]) || 65;
+  const minutes = Number(process.argv[process.argv.indexOf('--minutes') + 1]) || 1430; // the logs API allows at most 24 hours
   const token = process.env.SUPABASE_ACCESS_TOKEN;
   if (!ref || !token) {
     console.error('Usage: SUPABASE_ACCESS_TOKEN=... node scripts/watch-direct-auth.mjs <project-ref> [--minutes N]');
@@ -116,7 +119,7 @@ async function main() {
   console.log(`Project ${ref}, last ${minutes} minutes: ${res.total} sign-in calls, ${res.fromCloudflare} from Cloudflare (the Worker), ${res.outside.length} other addresses.`);
   for (const o of res.outside) console.log(`  DIRECT: ${o.ip}, ${o.calls} calls: ${o.paths.join('; ')}`);
   for (const n of res.noisy) console.log(`  GUESSING?: ${n.ip} had ${n.failed} failed calls`);
-  if (res.total >= 1000) console.log('  Note: 1000 rows is the limit, so the window may hold more.');
+  if (rows.length >= 1000) console.log('  Note: 1000 grouped rows is the limit, so the window may hold more.');
   process.exit(res.outside.length ? 1 : 0);
 }
 
