@@ -16,7 +16,7 @@ export const WELCOME_COPY = {
   sections: [
     {
       heading: 'How to sign in',
-      body: "Use this email address to sign in. Select Go to the portal below, enter this address, and we'll send you a 6-digit code. There is no password to remember.",
+      body: "Use this email address to sign in. Select Go to the portal below, enter this address, and we'll send you a sign-in code. There is no password to remember.",
     },
     {
       heading: 'What happens next',

@@ -99,7 +99,9 @@ export const healthResponse = z.object({
 /** POST /auth/request-code */
 export const requestCodeRequest = z.object({ email, turnstileToken: z.string().max(2048).optional() });
 /** POST /auth/verify-code */
-export const verifyCodeRequest = z.object({ email, code: totpCode });
+/** The emailed sign-in code. Supabase's code length is a dashboard setting (6 on UAT, 8 on production), so 6 to 8 digits are accepted. The authenticator code (`totpCode`) stays 6 digits. */
+export const emailCode = z.string().trim().regex(/^\d{6,8}$/);
+export const verifyCodeRequest = z.object({ email, code: emailCode });
 /** POST /auth/test-sign-in (test mode only, on your own computer). */
 export const testSignInRequest = z.object({ email });
 export const testSignInResponse = z.object({ role: z.enum(['admin', 'client']) });
