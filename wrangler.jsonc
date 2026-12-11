@@ -53,7 +53,7 @@
   },
 
   "env": {
-    // uat: the uat branch. Same Worker as today (portal address) until Phase 8.
+    // uat (QA): the uat branch. Own addresses hub-qa. and portal-qa.; prod keeps hub. and portal.
     "uat": {
       "name": "trts-hub-service-uat",
       "ratelimits": [{ "name": "AUTH_RATE_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }, { "name": "LEAD_RATE_LIMIT", "namespace_id": "1002", "simple": { "limit": 5, "period": 60 } }],
@@ -63,8 +63,8 @@
         "ENVIRONMENT": "uat",
         "SUPABASE_URL": "https://evgtmsofjqlvulljppcl.supabase.co",
         "SUPABASE_ANON_KEY": "sb_publishable_yxPgfNBTZt3DvuAZX6Uvcw_S3utGjs7",
-        "PORTAL_URL": "https://portal.traumaresponsive-trainingsolutions.com",
-        "HUB_URL": "https://hub.traumaresponsive-trainingsolutions.com",
+        "PORTAL_URL": "https://portal-qa.traumaresponsive-trainingsolutions.com",
+        "HUB_URL": "https://hub-qa.traumaresponsive-trainingsolutions.com",
         "TURNSTILE_SIGNIN_SITE_KEY": "0x4AAAAAAGq75H-IUTMhHXSS",
         "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>",
         "R2_ACCOUNT_ID": "f46ccb36ec526afbe4351986573af69f",
@@ -79,8 +79,8 @@
       "triggers": { "crons": ["*/5 * * * *"] },
       "vars": {
         "ENVIRONMENT": "prod",
-        "SUPABASE_URL": "https://evgtmsofjqlvulljppcl.supabase.co",
-        "SUPABASE_ANON_KEY": "sb_publishable_yxPgfNBTZt3DvuAZX6Uvcw_S3utGjs7",
+        "SUPABASE_URL": "https://eakneqkmuvpicgnveldl.supabase.co",
+        "SUPABASE_ANON_KEY": "sb_publishable_57pp-U4d3uy4qPLLjnEwMg_6ZIPlZUI",
         "PORTAL_URL": "https://portal.traumaresponsive-trainingsolutions.com",
         "HUB_URL": "https://hub.traumaresponsive-trainingsolutions.com",
         "TURNSTILE_SIGNIN_SITE_KEY": "0x4AAAAAAGq8lhlLwOJxeSi0",
