@@ -9,6 +9,9 @@ import { testEnv, testSite } from './helpers';
 import { AUTH_REQUESTS_PER_MINUTE, LEADS_PER_MINUTE } from '../src/policy';
 
 const wrangler = new URL('../wrangler.jsonc', import.meta.url);
+// Production's Supabase key is a Worker secret, never in this public file (see wrangler.jsonc).
+const SECRET_IN_PROD = ['SUPABASE_ANON_KEY'];
+const varsFor = (env: string) => (env === 'prod' ? ENV_VARS.filter((n) => !SECRET_IN_PROD.includes(n)) : ENV_VARS);
 const ENV_VARS = ['ENVIRONMENT', 'SUPABASE_URL', 'SUPABASE_ANON_KEY', 'PORTAL_URL', 'HUB_URL', 'TURNSTILE_SIGNIN_SITE_KEY', 'MAIL_FROM', 'R2_ACCOUNT_ID', 'R2_FILES_BUCKET'];
 
 describe('config', () => {
@@ -46,12 +49,23 @@ describe('config', () => {
     ['prod', 'env.prod'],
   ])('wrangler.jsonc: the %s block (%s) sets every variable, and names itself', (name) => {
     const vars = wranglerVars(name, wrangler);
-    expect(Object.keys(vars).sort()).toEqual([...ENV_VARS].sort());
+    expect(Object.keys(vars).sort()).toEqual([...varsFor(name)].sort());
     const cfg = loadConfig({ ...vars, SUPABASE_SERVICE_KEY: 'x' });
     expect(cfg.environment).toBe(name);
     expect(cfg.portalUrl.startsWith('https://')).toBe(true);
     expect(cfg.hubUrl.startsWith('https://hub.')).toBe(true);
     expect(cfg.portalUrl.startsWith('https://portal.')).toBe(true);
+  });
+
+  it('wrangler.jsonc: production has its own Supabase project and no key in the file', () => {
+    const uat = wranglerVars('uat', wrangler);
+    const prod = wranglerVars('prod', wrangler);
+    expect(prod.SUPABASE_URL).not.toBe(uat.SUPABASE_URL);
+    expect(prod.SUPABASE_URL).toMatch(/^https:\/\/[a-z]{20}\.supabase\.co$/);
+    expect(prod.R2_FILES_BUCKET).not.toBe(uat.R2_FILES_BUCKET);
+    expect(prod.TURNSTILE_SIGNIN_SITE_KEY).not.toBe(uat.TURNSTILE_SIGNIN_SITE_KEY);
+    expect(prod).not.toHaveProperty('SUPABASE_ANON_KEY');
+    expect(readFileSync(wrangler, 'utf8')).not.toContain('57pp-'); // the production publishable key
   });
 
   it('wrangler.jsonc: previews are dev, and uat and prod each deploy their own Worker', () => {
