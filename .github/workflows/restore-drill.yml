@@ -1,0 +1,106 @@
+name: Backup restore drill
+
+# Proves the nightly backup can actually be restored. Run it by hand from the
+# Actions tab (no schedule). It takes the newest nightly backup, decrypts it,
+# loads it into a throwaway Postgres inside this job, and compares the row count
+# of every portal table with the live database (read only: one count query per
+# table). Nothing is written to the live database or anywhere else, and the
+# decrypted copy disappears with the job. The result is in the job summary.
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: 'Where to take the newest backup from'
+        type: choice
+        options: [r2, artifact]
+        default: r2
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  drill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      scratch:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: scratch
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - name: Download the newest nightly backup
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ inputs.source }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          set -euo pipefail
+          mkdir -p backup
+          if [ "$SOURCE" = "artifact" ]; then
+            run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow nightly-backup.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+            test -n "$run_id" || { echo "No successful nightly backup run found."; exit 1; }
+            gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name portal-db-backup --dir backup
+            echo "BACKUP_RUN=artifact of run $run_id" >> "$GITHUB_ENV"
+          else
+            test -n "$R2_ACCOUNT_ID" && test -n "$AWS_ACCESS_KEY_ID" && test -n "$AWS_SECRET_ACCESS_KEY" || { echo "Set the secrets R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY."; exit 1; }
+            ep="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
+            newest=$(aws s3 ls "s3://trts-portal-backup/" --endpoint-url "$ep" | awk '{print $4}' | grep '^backup-.*\.sql\.gpg$' | sort | tail -1)
+            test -n "$newest" || { echo "No backup found in the R2 bucket trts-portal-backup."; exit 1; }
+            aws s3 cp "s3://trts-portal-backup/$newest" "backup/$newest" --endpoint-url "$ep"
+            echo "BACKUP_RUN=R2 file $newest" >> "$GITHUB_ENV"
+          fi
+          ls -l backup
+      - name: Decrypt and restore into the scratch database
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          test -n "$BACKUP_PASSPHRASE" || { echo "Set the secret BACKUP_PASSPHRASE."; exit 1; }
+          file=$(ls backup/backup-*.sql.gpg | sort | tail -1)
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" -o restore.sql --decrypt "$file"
+          test -s restore.sql
+          # The dump expects Supabase's own roles and extensions; create the roles so it loads.
+          export PGPASSWORD=scratch
+          for r in anon authenticated service_role supabase_auth_admin; do
+            psql -h localhost -U postgres -c "create role $r nologin" >/dev/null 2>&1 || true
+          done
+          psql -h localhost -U postgres -c 'create extension if not exists pgcrypto' >/dev/null 2>&1 || true
+          psql -h localhost -U postgres -f restore.sql > restore.log 2>&1 || true
+          grep -ci 'error' restore.log | sed 's/^/errors in restore log: /' || true
+      - name: Compare row counts with the live database
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_DB_URL" || { echo "Set the secret SUPABASE_DB_URL."; exit 1; }
+          tables=$(PGPASSWORD=scratch psql -h localhost -U postgres -Atc "select table_name from information_schema.tables where table_schema='portal' and table_type='BASE TABLE' order by 1")
+          test -n "$tables" || { echo "The restore produced no portal tables."; exit 1; }
+          {
+            echo "### Restore drill (backup from $BACKUP_RUN)"
+            echo
+            echo "| Table | Restored | Live now | Check |"
+            echo "|---|---:|---:|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          bad=0
+          for t in $tables; do
+            r=$(PGPASSWORD=scratch psql -h localhost -U postgres -Atc "select count(*) from portal.\"$t\"")
+            l=$(docker run --rm -e SUPABASE_DB_URL postgres:17 sh -c "psql \"\$SUPABASE_DB_URL\" -Atc 'select count(*) from portal.\"$t\"'" 2>/dev/null || echo "n/a")
+            if [ "$l" = "n/a" ]; then v="table missing live"; bad=1
+            elif [ "$r" -gt "$l" ]; then v="restored has MORE rows than live"; bad=1
+            elif [ "$r" -lt "$l" ]; then v="fewer (changes since the backup)"
+            else v="same"; fi
+            echo "| $t | $r | $l | $v |" >> "$GITHUB_STEP_SUMMARY"
+          done
+          admins=$(PGPASSWORD=scratch psql -h localhost -U postgres -Atc "select count(*) from portal.admins")
+          test "$admins" -ge 1 || { echo "The restored copy has no staff rows."; bad=1; }
+          echo >> "$GITHUB_STEP_SUMMARY"
+          if [ "$bad" -eq 0 ]; then echo "Result: the backup restores and the counts match what is expected." >> "$GITHUB_STEP_SUMMARY"; else echo "Result: look at the rows marked above." >> "$GITHUB_STEP_SUMMARY"; fi
+          exit $bad

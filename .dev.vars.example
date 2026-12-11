@@ -1,0 +1,12 @@
+# Copy to .dev.vars for local work (same folder as this file). Never commit .dev.vars.
+# Local values override the top-level (dev) vars in wrangler.jsonc; anything left
+# out uses those (SUPABASE_URL and SUPABASE_ANON_KEY come from there until Phase 8).
+ENVIRONMENT=local
+PORTAL_URL=http://localhost:5173
+# Paste a Supabase secret key here (Project Settings, API Keys, Secret keys).
+# Make a separate one named local-dev; never roll the one the deployed portal uses.
+SUPABASE_SERVICE_KEY=
+# Optional: a Resend key, only if you want invitations to send email locally.
+# RESEND_API_KEY=
+# Test mode (sign in without code or authenticator, this computer only). Remove to turn off.
+TEST_MODE=on

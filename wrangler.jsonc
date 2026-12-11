@@ -1,0 +1,95 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "trts-hub-service",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "observability": { "enabled": true },
+  // One settings block per environment. Cloudflare copies nothing between them,
+  // so each block lists every variable; test/config.test.ts checks they are complete.
+  // Business details that never change per environment are in config/site.json.
+  // All values here are public. Secrets (SUPABASE_SERVICE_KEY, RESEND_API_KEY)
+  // are set per environment with wrangler, never in this file.
+  //
+  //   local  wrangler dev with .dev.vars (ENVIRONMENT=local; see .dev.vars.example)
+  //   dev    the top level and pull request previews (npx wrangler preview)
+  //   uat    uat branch: npx wrangler deploy --env uat
+  //   prod   main branch: npx wrangler deploy --env prod
+  //
+  // Each of uat and prod is its own Worker (trts-hub-service-uat, -prod), so secrets and domains are separate. Until the production database is set up both use the one Supabase project and the portal
+  // address. Then uat gets its own Supabase project, Worker name and address here.
+
+  // Top level: dev. Also what a deploy without --env gets, so it is never mistaken for uat or prod.
+  // Sign-in requests per visitor address per minute (src/policy.ts AUTH_REQUESTS_PER_MINUTE),
+  // and website messages to /api/public/leads (src/policy.ts LEADS_PER_MINUTE).
+  // Like vars, Cloudflare does not copy this into previews or env blocks, so each repeats it.
+  "ratelimits": [{ "name": "AUTH_RATE_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }, { "name": "LEAD_RATE_LIMIT", "namespace_id": "1002", "simple": { "limit": 5, "period": 60 } }],
+  "vars": {
+    "ENVIRONMENT": "dev",
+    "SUPABASE_URL": "https://evgtmsofjqlvulljppcl.supabase.co",
+    "SUPABASE_ANON_KEY": "sb_publishable_yxPgfNBTZt3DvuAZX6Uvcw_S3utGjs7",
+    "PORTAL_URL": "https://portal.traumaresponsive-trainingsolutions.com",
+    "HUB_URL": "https://hub.traumaresponsive-trainingsolutions.com",
+    "TURNSTILE_SIGNIN_SITE_KEY": "1x00000000000000000000AA",
+    "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>",
+    "R2_ACCOUNT_ID": "f46ccb36ec526afbe4351986573af69f",
+    "R2_FILES_BUCKET": "trts-hub-files-uat"
+  },
+
+  // dev: pull request previews. Secrets for all new previews:
+  //   npx wrangler preview base-config secret put SUPABASE_SERVICE_KEY   (and RESEND_API_KEY)
+  "previews": {
+    "ratelimits": [{ "name": "AUTH_RATE_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }, { "name": "LEAD_RATE_LIMIT", "namespace_id": "1002", "simple": { "limit": 5, "period": 60 } }],
+    "vars": {
+      "ENVIRONMENT": "dev",
+      "SUPABASE_URL": "https://evgtmsofjqlvulljppcl.supabase.co",
+      "SUPABASE_ANON_KEY": "sb_publishable_yxPgfNBTZt3DvuAZX6Uvcw_S3utGjs7",
+      "PORTAL_URL": "https://portal.traumaresponsive-trainingsolutions.com",
+      "HUB_URL": "https://hub.traumaresponsive-trainingsolutions.com",
+      "TURNSTILE_SIGNIN_SITE_KEY": "1x00000000000000000000AA",
+      "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>",
+      "R2_ACCOUNT_ID": "f46ccb36ec526afbe4351986573af69f",
+      "R2_FILES_BUCKET": "trts-hub-files-uat"
+    }
+  },
+
+  "env": {
+    // uat (QA): the uat branch. Own addresses hub-qa. and portal-qa.; prod keeps hub. and portal.
+    "uat": {
+      "name": "trts-hub-service-uat",
+      "ratelimits": [{ "name": "AUTH_RATE_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }, { "name": "LEAD_RATE_LIMIT", "namespace_id": "1002", "simple": { "limit": 5, "period": 60 } }],
+      // Every 5 minutes: email staff about team messages unread for 10+ minutes.
+      "triggers": { "crons": ["*/5 * * * *"] },
+      "vars": {
+        "ENVIRONMENT": "uat",
+        "SUPABASE_URL": "https://evgtmsofjqlvulljppcl.supabase.co",
+        "SUPABASE_ANON_KEY": "sb_publishable_yxPgfNBTZt3DvuAZX6Uvcw_S3utGjs7",
+        "PORTAL_URL": "https://portal-qa.traumaresponsive-trainingsolutions.com",
+        "HUB_URL": "https://hub-qa.traumaresponsive-trainingsolutions.com",
+        "TURNSTILE_SIGNIN_SITE_KEY": "0x4AAAAAAGq75H-IUTMhHXSS",
+        "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>",
+        "R2_ACCOUNT_ID": "f46ccb36ec526afbe4351986573af69f",
+        "R2_FILES_BUCKET": "trts-hub-files-uat"
+      }
+    },
+    // prod: the main branch, from go-live.
+    "prod": {
+      "name": "trts-hub-service-prod",
+      "ratelimits": [{ "name": "AUTH_RATE_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }, { "name": "LEAD_RATE_LIMIT", "namespace_id": "1002", "simple": { "limit": 5, "period": 60 } }],
+      // Every 5 minutes: email staff about team messages unread for 10+ minutes.
+      "triggers": { "crons": ["*/5 * * * *"] },
+      "vars": {
+        "ENVIRONMENT": "prod",
+        "SUPABASE_URL": "https://eakneqkmuvpicgnveldl.supabase.co",
+        "SUPABASE_ANON_KEY": "sb_publishable_57pp-U4d3uy4qPLLjnEwMg_6ZIPlZUI",
+        "PORTAL_URL": "https://portal.traumaresponsive-trainingsolutions.com",
+        "HUB_URL": "https://hub.traumaresponsive-trainingsolutions.com",
+        "TURNSTILE_SIGNIN_SITE_KEY": "0x4AAAAAAGq8lhlLwOJxeSi0",
+        "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>",
+        "R2_ACCOUNT_ID": "f46ccb36ec526afbe4351986573af69f",
+        "R2_FILES_BUCKET": "trts-hub-files-prod"
+      }
+    }
+  }
+  // Route (Phase 0): <PORTAL_URL>/api/* is attached to this Worker in the
+  // Cloudflare dashboard, so the web app and the API share one address and no CORS is needed.
+}
