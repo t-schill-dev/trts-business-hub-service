@@ -35,6 +35,10 @@ export interface Bindings {
   PORTAL_URL: string;
   /** Address staff use (hub.), in staff emails and for the address check. */
   HUB_URL: string;
+  /** Public key of the Cloudflare Turnstile widget on the sign-in screen (one widget per environment). */
+  TURNSTILE_SIGNIN_SITE_KEY: string;
+  /** Secret. The sign-in widget's secret key; uat and prod refuse a code request without a passing check. */
+  TURNSTILE_SIGNIN_SECRET?: string;
   /** Sender of welcome emails, on the domain verified in Resend. */
   MAIL_FROM: string;
   /** Cloudflare account that owns the R2 buckets, and the private bucket for client files. */

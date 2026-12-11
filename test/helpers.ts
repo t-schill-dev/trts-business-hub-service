@@ -234,6 +234,7 @@ export const testEnv: Bindings = {
   SUPABASE_SERVICE_KEY: 'service',
   PORTAL_URL: 'https://portal.example.test',
   HUB_URL: 'https://hub.example.test',
+  TURNSTILE_SIGNIN_SITE_KEY: '1x00000000000000000000AA',
   MAIL_FROM: 'Example Studio <noreply@mail.example.test>',
   R2_ACCOUNT_ID: 'acct',
   R2_FILES_BUCKET: 'bucket',

@@ -29,6 +29,7 @@
     "SUPABASE_ANON_KEY": "sb_publishable_yxPgfNBTZt3DvuAZX6Uvcw_S3utGjs7",
     "PORTAL_URL": "https://portal.traumaresponsive-trainingsolutions.com",
     "HUB_URL": "https://hub.traumaresponsive-trainingsolutions.com",
+    "TURNSTILE_SIGNIN_SITE_KEY": "1x00000000000000000000AA",
     "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>",
     "R2_ACCOUNT_ID": "f46ccb36ec526afbe4351986573af69f",
     "R2_FILES_BUCKET": "trts-hub-files-uat"
@@ -44,6 +45,7 @@
       "SUPABASE_ANON_KEY": "sb_publishable_yxPgfNBTZt3DvuAZX6Uvcw_S3utGjs7",
       "PORTAL_URL": "https://portal.traumaresponsive-trainingsolutions.com",
       "HUB_URL": "https://hub.traumaresponsive-trainingsolutions.com",
+      "TURNSTILE_SIGNIN_SITE_KEY": "1x00000000000000000000AA",
       "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>",
       "R2_ACCOUNT_ID": "f46ccb36ec526afbe4351986573af69f",
       "R2_FILES_BUCKET": "trts-hub-files-uat"
@@ -63,6 +65,7 @@
         "SUPABASE_ANON_KEY": "sb_publishable_yxPgfNBTZt3DvuAZX6Uvcw_S3utGjs7",
         "PORTAL_URL": "https://portal.traumaresponsive-trainingsolutions.com",
         "HUB_URL": "https://hub.traumaresponsive-trainingsolutions.com",
+        "TURNSTILE_SIGNIN_SITE_KEY": "0x4AAAAAAGq75H-IUTMhHXSS",
         "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>",
         "R2_ACCOUNT_ID": "f46ccb36ec526afbe4351986573af69f",
         "R2_FILES_BUCKET": "trts-hub-files-uat"
@@ -80,6 +83,7 @@
         "SUPABASE_ANON_KEY": "sb_publishable_yxPgfNBTZt3DvuAZX6Uvcw_S3utGjs7",
         "PORTAL_URL": "https://portal.traumaresponsive-trainingsolutions.com",
         "HUB_URL": "https://hub.traumaresponsive-trainingsolutions.com",
+        "TURNSTILE_SIGNIN_SITE_KEY": "0x4AAAAAAGq8lhlLwOJxeSi0",
         "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>",
         "R2_ACCOUNT_ID": "f46ccb36ec526afbe4351986573af69f",
         "R2_FILES_BUCKET": "trts-hub-files-prod"

@@ -88,6 +88,8 @@ export const healthResponse = z.object({
   environment: z.enum(['local', 'dev', 'uat', 'prod']).nullable(),
   /** Test mode is on (your own computer only, see the API's src/lib/testMode.ts). */
   testMode: z.boolean().optional(),
+  /** Public Turnstile site key for the sign-in screen; absent when the check is off (local). */
+  turnstileSiteKey: z.string().nullable().optional(),
 });
 
 // ---------------------------------------------------------------- sign-in
@@ -95,7 +97,7 @@ export const healthResponse = z.object({
 // sign-in never says which part was wrong.
 
 /** POST /auth/request-code */
-export const requestCodeRequest = z.object({ email });
+export const requestCodeRequest = z.object({ email, turnstileToken: z.string().max(2048).optional() });
 /** POST /auth/verify-code */
 export const verifyCodeRequest = z.object({ email, code: totpCode });
 /** POST /auth/test-sign-in (test mode only, on your own computer). */
