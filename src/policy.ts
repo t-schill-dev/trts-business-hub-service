@@ -9,6 +9,13 @@ export { MAX_CONTACTS, MAX_STEPS } from './contract';
 /** Max sign-in code requests per person per day (plan R5). */
 export const DAILY_CODE_CAP = 10;
 
+/**
+ * Wrong sign-in codes allowed per account since its last code request. After that the code is refused, even a
+ * correct one, until a new code is requested. Counted per account (not per visitor address), so many addresses
+ * cannot add up their guesses: at most 5 guesses per code and 10 codes a day, 50 guesses a day in 1,000,000.
+ */
+export const MAX_WRONG_CODES = 5;
+
 /** Sliding idle sign-out: every API call renews it (plan R9, section 12.5). */
 export const IDLE_SECONDS = 30 * 60;
 

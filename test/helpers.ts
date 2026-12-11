@@ -45,6 +45,12 @@ export class FakeDirectory implements Directory {
         l.at >= since,
     ).length;
   }
+  async wrongCodesSinceLastRequest(subject: Subject) {
+    const mine = this.logs.filter((l) => l.subject.personId === subject.personId && l.subject.adminId === subject.adminId);
+    // Counted by order in the log (the test clock does not move between calls).
+    const lastRequest = mine.map((l) => l.event).lastIndexOf('code_requested');
+    return mine.filter((l, i) => l.event === 'code_failed' && i > lastRequest).length;
+  }
   async log(event: LogEvent, subject: Subject) {
     this.logs.push({ event, subject, at: this.clock() });
   }
