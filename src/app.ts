@@ -83,7 +83,9 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
     const { hubUrl, portalUrl } = loadConfig(c.env);
     const path = c.req.path;
     const staffOnly = path === '/api/admin' || path.startsWith('/api/admin/');
-    const clientOnly = path === '/api/me' || path.startsWith('/api/me/');
+    // GET /api/me itself ("who am I") answers on both addresses: the app asks it on every page load to tell staff
+    // from clients, and signs the wrong side out with a message. Only the client data under /api/me/... is hidden.
+    const clientOnly = path.startsWith('/api/me/');
     if ((host === new URL(hubUrl).host && clientOnly) || (host === new URL(portalUrl).host && staffOnly)) {
       return c.json({ error: 'not_found' }, 404);
     }
