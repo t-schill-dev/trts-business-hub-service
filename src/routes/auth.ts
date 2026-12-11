@@ -9,6 +9,7 @@ import {
 
 import { DAILY_CODE_CAP, MAX_WRONG_CODES } from '../policy';
 import { limitSignInRequests } from '../middleware';
+import { signInCaptchaPasses } from '../lib/signInCaptcha';
 import { requestCodeRequest, testSignInRequest, testSignInResponse, verifyCodeRequest } from '../contract';
 import { checked } from '../lib/validate';
 import { TEST_MODE_SECONDS } from '../policy';
@@ -31,7 +32,9 @@ authRoutes.post('/request-code', async (c) => {
   const { auth, directory, now } = c.get('deps');
   const parsed = requestCodeRequest.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: 'invalid_email' }, 400);
-  const { email } = parsed.data;
+  const { email, turnstileToken } = parsed.data;
+  // The bot check comes before anything is looked up or sent, and answers the same for every email.
+  if (!(await signInCaptchaPasses(c, turnstileToken))) return c.json({ error: 'captcha_failed' }, 403);
 
   try {
     const person = await directory.findActivePersonByEmail(email);

@@ -65,6 +65,7 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
       ok: true,
       environment: c.env.ENVIRONMENT ?? null,
       testMode: testModeAllowed(c.env, c.req.url),
+      turnstileSiteKey: c.env.TURNSTILE_SIGNIN_SITE_KEY || null,
     });
     return c.json(r.success ? r.data : { ok: true, environment: null });
   });

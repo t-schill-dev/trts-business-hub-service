@@ -10,7 +10,7 @@ describe('health', () => {
     expect(res.headers.get('x-robots-tag')).toContain('noindex');
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect(res.headers.get('strict-transport-security')).toBe('max-age=31536000');
-    expect(await res.json()).toEqual({ ok: true, environment: 'local', testMode: false });
+    expect(await res.json()).toEqual({ ok: true, environment: 'local', testMode: false, turnstileSiteKey: '1x00000000000000000000AA' });
   });
 });
 
