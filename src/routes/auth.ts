@@ -7,7 +7,7 @@ import {
   setSessionCookies,
 } from '../lib/cookies';
 
-import { DAILY_CODE_CAP } from '../policy';
+import { DAILY_CODE_CAP, MAX_WRONG_CODES } from '../policy';
 import { limitSignInRequests } from '../middleware';
 import { requestCodeRequest, testSignInRequest, testSignInResponse, verifyCodeRequest } from '../contract';
 import { checked } from '../lib/validate';
@@ -68,13 +68,24 @@ authRoutes.post('/verify-code', async (c) => {
   if (!parsed.success) return c.json({ error: 'invalid_code' }, 400);
   const { email, code } = parsed.data;
 
-  const tokens = await auth.verifyCode(email, code);
-  if (!tokens) return c.json({ error: 'invalid_code' }, 401);
-
-  // A correct code is not enough: the person must still be invited and active.
+  // A correct code is not enough: the person must still be invited and active, and the account must not have
+  // used up its wrong tries for this code. Supabase is always asked, so an unknown email, a locked account and a
+  // wrong code answer alike (same 401, same work), and a locked account learns nothing from a lucky guess.
   const person = await directory.findActivePersonByEmail(email);
   const admin = person ? null : await directory.findActiveAdminByEmail(email);
-  if (!person && !admin) return c.json({ error: 'invalid_code' }, 401);
+  const subject = person
+    ? { personId: person.id, organizationId: person.organizationId }
+    : admin
+      ? { adminId: admin.id }
+      : null;
+  const locked = subject ? (await directory.wrongCodesSinceLastRequest(subject)) >= MAX_WRONG_CODES : false;
+
+  const tokens = await auth.verifyCode(email, code);
+  if (!tokens || !subject || locked) {
+    // Count a wrong code (not once the account is locked, so the log cannot grow without end).
+    if (!tokens && subject && !locked) await directory.log('code_failed', subject).catch(() => undefined);
+    return c.json({ error: 'invalid_code' }, 401);
+  }
 
   // The email's account is the truth: relink when the record is missing or points at another id.
   if (person && person.authUserId !== tokens.authUserId) await directory.linkAuthUser('person', person.id, tokens.authUserId);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { alice, fakeRateLimit, setCookies, setup } from './helpers';
-import { AUTH_REQUESTS_PER_MINUTE } from '../src/policy';
+import { AUTH_REQUESTS_PER_MINUTE, MAX_WRONG_CODES } from '../src/policy';
 
 describe('health', () => {
   it('answers ok and is marked noindex / no-store', async () => {
@@ -168,5 +168,76 @@ describe('sign-in rate limit per visitor address', () => {
     await post('/api/auth/sign-out', {});
     await call('/api/health');
     expect(limiter.keys.size).toBe(0);
+  });
+});
+
+describe('wrong codes are counted per account', () => {
+  const guess = (post: ReturnType<typeof setup>['post'], email: string, code: string) =>
+    post('/api/auth/verify-code', { email, code });
+
+  it('after 5 wrong codes even the correct code is refused, until a new code is requested', async () => {
+    const { post, auth, directory } = setup();
+    directory.people.push({ ...alice });
+    auth.codes.set(alice.email, '123456');
+    for (let i = 0; i < MAX_WRONG_CODES; i++) expect((await guess(post, alice.email, '00000' + i)).status).toBe(401);
+    const locked = await guess(post, alice.email, '123456');
+    expect(locked.status).toBe(401);
+    expect(setCookies(locked)).toEqual([]);
+
+    await post('/api/auth/request-code', { email: alice.email }); // a new code (the fake keeps 123456)
+    const ok = await guess(post, alice.email, '123456');
+    expect(ok.status).toBe(200);
+  });
+
+  it('adds up tries from different visitor addresses, because it counts the account', async () => {
+    const { call, auth, directory } = setup();
+    directory.people.push({ ...alice });
+    auth.codes.set(alice.email, '123456');
+    for (let i = 0; i < MAX_WRONG_CODES; i++) {
+      await call('/api/auth/verify-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': `203.0.113.${i + 1}` },
+        body: JSON.stringify({ email: alice.email, code: '00000' + i }),
+      });
+    }
+    const res = await call('/api/auth/verify-code', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '198.51.100.9' },
+      body: JSON.stringify({ email: alice.email, code: '123456' }),
+    });
+    expect(res.status).toBe(401);
+  });
+
+  it('4 wrong codes still leave the correct code working', async () => {
+    const { post, auth, directory } = setup();
+    directory.people.push({ ...alice });
+    auth.codes.set(alice.email, '123456');
+    for (let i = 0; i < MAX_WRONG_CODES - 1; i++) await guess(post, alice.email, '00000' + i);
+    expect((await guess(post, alice.email, '123456')).status).toBe(200);
+  });
+
+  it('one account locked does not lock another', async () => {
+    const { post, auth, directory } = setup();
+    directory.people.push({ ...alice });
+    directory.admins.push({ id: 'admin-1', authUserId: null, email: 'owner@x.test', role: 'owner' } as any);
+    auth.codes.set(alice.email, '123456');
+    auth.codes.set('owner@x.test', '654321');
+    for (let i = 0; i < MAX_WRONG_CODES + 1; i++) await guess(post, alice.email, '00000' + i);
+    expect((await guess(post, 'owner@x.test', '654321')).status).toBe(200);
+  });
+
+  it('an unknown email logs nothing and answers like a wrong code', async () => {
+    const { post, directory } = setup();
+    const res = await guess(post, 'nobody@x.test', '123456');
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: 'invalid_code' });
+    expect(directory.logs).toEqual([]);
+  });
+
+  it('stops writing to the log once the account is locked', async () => {
+    const { post, directory } = setup();
+    directory.people.push({ ...alice });
+    for (let i = 0; i < MAX_WRONG_CODES + 4; i++) await guess(post, alice.email, '00000' + i);
+    expect(directory.logs.filter((l) => l.event === 'code_failed')).toHaveLength(MAX_WRONG_CODES);
   });
 });

@@ -25,7 +25,8 @@ export type LogEvent =
   | 'code_refused_cap'
   | 'signed_in'
   | 'signed_out'
-  | 'signed_out_idle';
+  | 'signed_out_idle'
+  | 'code_failed';
 
 export interface Subject {
   personId?: string;
@@ -43,6 +44,8 @@ export interface Directory {
   linkAuthUser(kind: 'person' | 'admin', id: string, authUserId: string): Promise<void>;
   /** Code requests (allowed or refused) for this subject since `since`. */
   countCodeRequestsSince(subject: Subject, since: Date): Promise<number>;
+  /** Wrong sign-in codes for this account since its latest code request. */
+  wrongCodesSinceLastRequest(subject: Subject): Promise<number>;
   log(event: LogEvent, subject: Subject): Promise<void>;
   /** Is this person the named approver of an open project? */
   isApprover(personId: string): Promise<boolean>;
@@ -161,6 +164,19 @@ export class SupabaseRestDirectory implements Directory {
       'GET',
       `sign_in_log?select=id&${who}&event=in.(code_requested,code_refused_cap)&created_at=gte.${encodeURIComponent(since.toISOString())}`,
     );
+    return rows.length;
+  }
+
+  async wrongCodesSinceLastRequest(subject: Subject) {
+    const who = subject.personId
+      ? `person_id=eq.${encodeURIComponent(subject.personId)}`
+      : `admin_id=eq.${encodeURIComponent(subject.adminId ?? '')}`;
+    const last = await this.request<{ created_at: string }[]>(
+      'GET',
+      `sign_in_log?select=created_at&${who}&event=eq.code_requested&order=created_at.desc&limit=1`,
+    );
+    const since = last[0]?.created_at ? `&created_at=gte.${encodeURIComponent(last[0].created_at)}` : '';
+    const rows = await this.request<unknown[]>('GET', `sign_in_log?select=id&${who}&event=eq.code_failed${since}&limit=50`);
     return rows.length;
   }
 
