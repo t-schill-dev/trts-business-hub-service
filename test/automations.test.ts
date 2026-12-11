@@ -662,6 +662,8 @@ describe('Settings > Follow-up timing', () => {
     await turnOn('call_cancelled');
     for (const [c, uid] of [[harbor, 'h1'], [reb, 'r1']] as const) {
       await book(c.org, uid, at(2 * HOUR));
+      // The cancel trigger stamps its event with the database's real now(), which is days before the test clock on most weekdays. Record the event first at the test clock (cancelled Tuesday 10:00); the trigger's own event for the same call is then ignored.
+      await pg.query(`select portal.emit_automation_event('call_cancelled', $1, $2, jsonb_build_object('startsAt', $3::text, 'bookingUid', $2::text), $4)`, [c.org, uid, at(2 * HOUR).toISOString(), at(0).toISOString()]);
       await pg.query(`update portal.crm_bookings set status = 'cancelled' where uid = $1`, [uid]);
     }
     await book(reb.org, 'r2', at(10 * DAY));
