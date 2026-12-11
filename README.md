@@ -3,14 +3,14 @@
 > Name of the whole product: **TRTS Hub** (CRM and client portal). This repository, its Worker and its hostname keep the old name until the owner renames them; see `docs/phases/rename-and-second-project-steps.md` in the web repository.
 
 API for the TRTS client portal. A Cloudflare Worker (Hono, TypeScript). The Vue app in
-[trts-client-portal-web](https://github.com/t-schill-dev/trts-client-portal-web) talks only to this API.
+[trts-hub-web](https://github.com/t-schill-dev/trts-hub-web) talks only to this API.
 The browser never talks to the database.
 
 Plans and design live in the web repo, which is the source of truth for both repos:
 
-- [Business hub plan](https://github.com/t-schill-dev/trts-client-portal-web/blob/uat/docs/business-hub-plan.md): the whole hub (CRM, client portal, email inbox, Books view of Ledgerline, Claude automations, lead sources), 25 November 2026.
-- [Client portal plan](https://github.com/t-schill-dev/trts-client-portal-web/blob/uat/docs/client-portal-plan.md): portal build details, phases, checklist, including the addendum "Architecture decision B".
-- [Architecture](https://github.com/t-schill-dev/trts-client-portal-web/blob/uat/docs/architecture.md) and [DESIGN.md](https://github.com/t-schill-dev/trts-client-portal-web/blob/uat/DESIGN.md).
+- [Business hub plan](https://github.com/t-schill-dev/trts-hub-web/blob/uat/docs/business-hub-plan.md): the whole hub (CRM, client portal, email inbox, Books view of Ledgerline, Claude automations, lead sources), 25 November 2026.
+- [Client portal plan](https://github.com/t-schill-dev/trts-hub-web/blob/uat/docs/client-portal-plan.md): portal build details, phases, checklist, including the addendum "Architecture decision B".
+- [Architecture](https://github.com/t-schill-dev/trts-hub-web/blob/uat/docs/architecture.md) and [DESIGN.md](https://github.com/t-schill-dev/trts-hub-web/blob/uat/DESIGN.md).
 
 The old Google Doc "Client Portal Plan (Combined, November 2026)" is no longer updated.
 
@@ -284,7 +284,7 @@ prod) can never switch it on. Code: `src/lib/testMode.ts`.
 ### One-time setup
 
 1. Install Node 22 or newer and git.
-2. Clone this repo and trts-client-portal-web into the same folder. In each,
+2. Clone this repo and trts-hub-web into the same folder. In each,
    run `git checkout uat` and `npm ci`.
 3. In this repo's top folder (next to `package.json`), run
    `cp .dev.vars.example .dev.vars`. Files starting with a dot are hidden in
@@ -297,7 +297,7 @@ prod) can never switch it on. Code: `src/lib/testMode.ts`.
 ### Each time you test
 
 1. Here: `npm run dev` (API on http://localhost:8787).
-2. In trts-client-portal-web, in a second Terminal window: `npm run dev`.
+2. In trts-hub-web, in a second Terminal window: `npm run dev`.
 3. Open http://localhost:5173. The page says "Local environment".
 4. Scroll past the normal Sign in box to the **Test mode** box. Type the email
    of an active admin or client and click "Sign in for testing". No code is sent.
