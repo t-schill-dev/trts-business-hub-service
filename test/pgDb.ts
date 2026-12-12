@@ -19,9 +19,15 @@ async function migratedSnapshot() {
   return dump;
 }
 
+// Each test file builds one database per test, and none of them closes it. Closing the
+// previous one here keeps a single database alive per file instead of one per test.
+let previous: PGlite | undefined;
+
 export async function freshDatabase() {
   snapshot ??= migratedSnapshot();
-  return new PGlite({ loadDataDir: await snapshot });
+  await previous?.close().catch(() => undefined);
+  previous = new PGlite({ loadDataDir: await snapshot });
+  return previous;
 }
 
 /** The same functions production calls through Supabase REST, run on a real Postgres. */
