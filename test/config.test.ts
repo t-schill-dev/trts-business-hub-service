@@ -50,8 +50,8 @@ describe('config', () => {
     const cfg = loadConfig({ ...vars, SUPABASE_SERVICE_KEY: 'x' });
     expect(cfg.environment).toBe(name);
     expect(cfg.portalUrl.startsWith('https://')).toBe(true);
-    expect(cfg.hubUrl.startsWith('https://hub.')).toBe(true);
-    expect(cfg.portalUrl.startsWith('https://portal.')).toBe(true);
+    expect(cfg.hubUrl).toMatch(/^https:\/\/hub(-qa)?\./);
+    expect(cfg.portalUrl).toMatch(/^https:\/\/portal(-qa)?\./);
   });
 
   it('wrangler.jsonc: previews are dev, and uat and prod each deploy their own Worker', () => {
