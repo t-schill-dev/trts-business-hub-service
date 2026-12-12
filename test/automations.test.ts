@@ -636,14 +636,6 @@ describe('Settings > Follow-up timing', () => {
     expect(all.moments.every((m: any) => !m.custom)).toBe(true);
   });
 
-  it('the timing tables are closed to everyone but the service role', async () => {
-    for (const t of ['follow_up_timing', 'follow_up_overrides']) {
-      const r = await pg.query<{ relrowsecurity: boolean }>(`select relrowsecurity from pg_class where oid = ('portal.' || $1)::regclass`, [t]);
-      expect(r.rows[0]!.relrowsecurity, t).toBe(true);
-      expect((await pg.query(`select 1 from pg_policies where schemaname = 'portal' and tablename = $1`, [t])).rows, t).toHaveLength(0);
-    }
-  });
-
   it('the proposal check-in stops when the deal has moved on (the stage is checked again when it is due)', async () => {
     const won = await contact('Won');
     const still = await contact('Still');

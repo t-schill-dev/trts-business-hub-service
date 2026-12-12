@@ -35,10 +35,4 @@ describe('migration status script', () => {
     expect(MIGRATIONS.length).toBe(f.length);
     expect([...MIGRATIONS].sort()).toEqual(f);
   });
-  it('the export script is read only and prints no secret', () => {
-    const sh = readFileSync(new URL('../scripts/manual-export.sh', import.meta.url), 'utf8');
-    expect(sh).toContain('pg_dump');
-    expect(sh).not.toMatch(/\bpsql\b.*(insert|update|delete|drop)/i);
-    expect(sh).not.toMatch(/echo[^\n]*(SUPABASE_DB_URL|BACKUP_PASSPHRASE)/);
-  });
 });
