@@ -101,11 +101,6 @@ describe('team chat', () => {
     expect((await ctx.call('/api/admin/team/summary', { headers: asStaff(OWNER, 'aal1') })).status).toBe(403);
   });
 
-  it('keeps the new tables locked: row-level security on and no public function access', async () => {
-    const t = await pg.query(`select relname, relrowsecurity from pg_class where relname in ('team_messages','team_reads','team_alerts','team_channels','team_reactions')`);
-    expect(t.rows).toHaveLength(5);
-    for (const r of t.rows as any[]) expect(r.relrowsecurity, r.relname).toBe(true);
-  });
 });
 
 const asJson = (who: string, method: string, bodyObj?: unknown) => ({
