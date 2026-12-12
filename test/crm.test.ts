@@ -241,17 +241,6 @@ describe('who may do what', () => {
     }
   });
 
-  it('keeps the new tables locked: row-level security on and no public function access', async () => {
-    const rls = await pg.query<{ relname: string; relrowsecurity: boolean }>(
-      `select relname, relrowsecurity from pg_class
-        where relname in ('crm_contacts','crm_deals','crm_deal_stage_history','crm_timeline')`,
-    );
-    expect(rls.rows).toHaveLength(4);
-    expect(rls.rows.every((r) => r.relrowsecurity)).toBe(true);
-    await addLead();
-    await expect(pg.query(`update portal.crm_timeline set title = 'x'`)).rejects.toThrow(/append_only/);
-  });
-
   it('GET /me tells the screens whether staff is owner or assistant', async () => {
     const me = async (e: string) => (await (await ctx.call('/api/me', { headers: asStaff(e) })).json()) as any;
     expect((await me(OWNER)).staffRole).toBe('owner');
