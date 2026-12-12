@@ -11,7 +11,7 @@ export interface AuthTokens {
 }
 
 export interface AuthClient {
-  /** Ask Supabase to email a 6-digit code. Never creates a new user. */
+  /** Ask Supabase to email a sign-in code (6 to 8 digits, set in the Supabase dashboard). Never creates a new user. */
   sendCode(email: string): Promise<void>;
   verifyCode(email: string, code: string): Promise<AuthTokens | null>;
   refresh(refreshToken: string): Promise<AuthTokens | null>;
